@@ -1277,6 +1277,7 @@ describe('ownership handoff helpers', () => {
         dns: parseDnsSummary('studio.art', { mx: ['route1.mx.cloudflare.net'], txt: ['v=spf1 ~all'], dmarcTxt: ['v=DMARC1; p=none'] }),
       },
       access: {
+        ownerProfile: null,
         savedAdminEmails: ['artist@gmail.com'],
         envAdminEmails: ['dev@gmail.com'],
         developerEmail: 'dev@gmail.com',

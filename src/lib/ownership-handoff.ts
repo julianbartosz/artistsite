@@ -394,7 +394,7 @@ export async function getOwnershipHandoffSnapshot(
     ga4MeasurementId,
     facebookPixelId,
   ] = await Promise.all([
-    getConfig('NEXT_PUBLIC_SITE_NAME'),
+    getEmailBrand().then((brand) => brand.siteName).catch(() => 'Studio'),
     getConfig('NEXT_PUBLIC_SITE_URL'),
     resolveCheckoutMode(),
     getConfig('NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY'),
@@ -425,6 +425,7 @@ export async function getOwnershipHandoffSnapshot(
   // Database health, admin account existence, and storefront counts
   let databaseHealthy = true;
   let existingUserEmails = new Set<string>();
+  const existingUserNames = new Map<string, string>();
   let totalProducts = 0;
   let unfulfilledOrders = 0;
   let lowStockCount = 0;
@@ -441,7 +442,7 @@ export async function getOwnershipHandoffSnapshot(
                 email: { equals: email, mode: 'insensitive' as const },
               })),
             },
-            select: { email: true },
+            select: { email: true, name: true, firstName: true, lastName: true },
           })
         : Promise.resolve([]),
       prisma.product.count(),
@@ -460,6 +461,10 @@ export async function getOwnershipHandoffSnapshot(
       }),
     ]);
     existingUserEmails = new Set(users.map((u) => u.email.trim().toLowerCase()));
+    for (const user of users) {
+      const name = user.name?.trim() || [user.firstName, user.lastName].filter(Boolean).join(' ').trim();
+      existingUserNames.set(user.email.trim().toLowerCase(), name);
+    }
     totalProducts = productCount;
     unfulfilledOrders = openOrderCount;
     lowStockCount = lowAlertCount;
@@ -502,6 +507,7 @@ export async function getOwnershipHandoffSnapshot(
     inEnvFallback: envAdminEmails.includes(email),
     isDeveloperEmail: Boolean(normalizedDevEmail && email === normalizedDevEmail),
     isCurrentUser: Boolean(normalizedCurrentUser && email === normalizedCurrentUser),
+    name: existingUserNames.get(email) || '',
   }));
 
   const artistAccountReady = normalizedTargetOwner
@@ -509,6 +515,24 @@ export async function getOwnershipHandoffSnapshot(
     : accessEntries.some(
         (entry) => entry.hasUserAccount && (!entry.isDeveloperEmail || accessEntries.length === 1),
       );
+  // Suggest an existing owner without writing handoff state or granting access.
+  const ownerCandidates = accessEntries.filter((entry) => !entry.isDeveloperEmail);
+  const matchingOwners = ownerCandidates.filter((entry) =>
+    [artistEmail, contactEmail].some((email) => email?.trim().toLowerCase() === entry.email),
+  );
+  const suggestedOwner = normalizedTargetOwner
+    ? accessEntries.find((entry) => entry.email === normalizedTargetOwner)
+    : normalizedDevEmail && ownerCandidates.length === 1
+      ? ownerCandidates[0]
+      : normalizedDevEmail && matchingOwners.length === 1
+        ? matchingOwners[0]
+        : undefined;
+  const ownerProfile = normalizedTargetOwner || suggestedOwner
+    ? {
+        email: normalizedTargetOwner || suggestedOwner!.email,
+        name: (normalizedTargetOwner && state.targetOwnerName) || suggestedOwner?.name || '',
+      }
+    : null;
   const hasEnvOnlyAdmins = accessEntries.some(
     (entry) => entry.inEnvFallback && !entry.inSavedSetting,
   );
@@ -632,6 +656,7 @@ export async function getOwnershipHandoffSnapshot(
       envAdminEmails,
       developerEmail: developerEmail || '',
       entries: accessEntries,
+      ownerProfile,
       artistAccountReady,
       hasEnvOnlyAdmins,
     },

@@ -100,6 +100,7 @@ export interface AdminAccessEntry {
   inEnvFallback: boolean;
   isDeveloperEmail: boolean;
   isCurrentUser: boolean;
+  name?: string;
 }
 
 export interface InfrastructureSummary {
@@ -177,6 +178,7 @@ export interface OwnershipHandoffSnapshot {
     envAdminEmails: string[];
     developerEmail: string;
     entries: AdminAccessEntry[];
+    ownerProfile: { email: string; name: string } | null;
     artistAccountReady: boolean;
     hasEnvOnlyAdmins: boolean;
   };

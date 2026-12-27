@@ -190,8 +190,8 @@ export default function AdminOwnershipHandoff({
   const [savingChecklistId, setSavingChecklistId] = useState<HandoffChecklistId | null>(null);
 
   const hydrateFromSnapshot = useCallback((next: OwnershipHandoffSnapshot) => {
-    setInviteName(next.state.targetOwnerName || '');
-    setInviteEmail(next.state.targetOwnerEmail || '');
+    setInviteName(next.access.ownerProfile?.name || next.state.targetOwnerName || '');
+    setInviteEmail(next.access.ownerProfile?.email || next.state.targetOwnerEmail || '');
 
     setCheckoutMode(next.payments.checkoutMode);
     setStripePk(next.payments.publishableKey);
@@ -224,7 +224,7 @@ export default function AdminOwnershipHandoff({
 
     setGa4Input(next.analytics.ga4MeasurementId);
 
-    const defaultOwner = next.state.targetOwnerEmail || next.email.artistEmail || next.currentUserEmail || '';
+    const defaultOwner = next.access.ownerProfile?.email || next.state.targetOwnerEmail || next.email.artistEmail || next.currentUserEmail || '';
     const nextNotes: Partial<Record<ExternalServiceId, string>> = {};
     const nextOwners: Partial<Record<ExternalServiceId, string>> = {};
     for (const meta of EXTERNAL_SERVICE_META) {
@@ -1030,9 +1030,18 @@ export default function AdminOwnershipHandoff({
                     <div className="flex items-start gap-2.5">
                       <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
                       <div className="space-y-1">
-                        <p className="font-semibold">You’re all set to sign into Studio on your own.</p>
+                        <p className="font-semibold">
+                          {snapshot.access.ownerProfile && snapshot.access.ownerProfile.email !== snapshot.currentUserEmail?.trim().toLowerCase()
+                            ? 'The studio owner already has an active login.'
+                            : 'You’re all set to sign into Studio on your own.'}
+                        </p>
                         <p className="text-xs text-emerald-900/90">
-                          Signed in as <strong>{snapshot.currentUserEmail}</strong>. Once all steps are finished, your developer can safely remove their own access.
+                          {snapshot.access.ownerProfile ? (
+                            <>Studio owner: <strong>{snapshot.access.ownerProfile.name ? `${snapshot.access.ownerProfile.name} (${snapshot.access.ownerProfile.email})` : snapshot.access.ownerProfile.email}</strong>. </>
+                          ) : (
+                            <>Signed in as <strong>{snapshot.currentUserEmail}</strong>. </>
+                          )}
+                          Once all steps are finished, developer access can be removed safely.
                         </p>
                       </div>
                     </div>
@@ -1048,7 +1057,7 @@ export default function AdminOwnershipHandoff({
 
                 <form onSubmit={handleInviteOwner} className="rounded-lg border border-gray-200 bg-gray-50/60 p-4 space-y-3">
                   <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">
-                    {snapshot.state.targetOwnerEmail ? 'Studio owner invite' : 'Invite the studio owner'}
+                    {snapshot.access.ownerProfile ? 'Studio owner' : 'Invite the studio owner'}
                   </p>
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                     <label className="block text-sm font-medium text-gray-700">
@@ -1342,7 +1351,11 @@ export default function AdminOwnershipHandoff({
                     </p>
                   </div>
                   <StatusPill tone={snapshot.email.ready ? 'success' : 'warning'}>
-                    {snapshot.email.ready ? 'Email ready' : 'Needs your email'}
+                    {snapshot.email.ready
+                      ? 'Email ready'
+                      : snapshot.email.contactEmail && !snapshot.email.newsletterFooterAddress
+                        ? 'Needs mailing address'
+                        : 'Needs attention'}
                   </StatusPill>
                 </div>
 
@@ -1973,8 +1986,16 @@ export default function AdminOwnershipHandoff({
                       <h5 className="text-base font-semibold text-gray-900">Live Payments &amp; Payouts</h5>
                       <StatusPill tone={paymentsBadge.tone}>{paymentsBadge.label}</StatusPill>
                       {snapshot.payments.checkoutMode === 'stripe' && (
-                        <StatusPill tone={snapshot.payments.webhookSecretConfigured ? 'success' : 'warning'}>
-                          {snapshot.payments.webhookSecretConfigured ? 'Webhook synced' : 'Webhook not synced'}
+                        <StatusPill
+                          tone={
+                            snapshot.payments.verification
+                              ? snapshot.payments.verification.webhookStatus === 'active' ? 'success' : 'warning'
+                              : snapshot.payments.webhookSecretConfigured ? 'success' : 'warning'
+                          }
+                        >
+                          {snapshot.payments.verification
+                            ? snapshot.payments.verification.webhookStatus === 'active' ? 'Webhook synced' : 'Webhook not synced'
+                            : snapshot.payments.webhookSecretConfigured ? 'Webhook secret saved' : 'Webhook not configured'}
                         </StatusPill>
                       )}
                     </div>
