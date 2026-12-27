@@ -14,7 +14,7 @@ function firstQueryValue(value: string | string[] | undefined): string | null {
 export default async function SignInPage({
   searchParams,
 }: {
-  searchParams: Promise<{ callbackUrl?: string | string[]; error?: string | string[] }>;
+  searchParams: Promise<{ callbackUrl?: string | string[]; error?: string | string[]; email?: string | string[] }>;
 }) {
   const params = await searchParams;
 
@@ -22,6 +22,7 @@ export default async function SignInPage({
     <SignInForm
       callbackUrlParam={firstQueryValue(params.callbackUrl)}
       errorParam={firstQueryValue(params.error)}
+      initialEmail={firstQueryValue(params.email) || ''}
       googleEnabled={isGoogleAuthEnabled()}
     />
   );

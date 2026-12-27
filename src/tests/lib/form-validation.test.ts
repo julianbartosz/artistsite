@@ -18,6 +18,20 @@ import { viewerCanAccessPost } from '@/lib/markdown';
 import { buildCatalogPriceRanges } from '@/lib/search-params';
 import { buildLaunchReadinessItems } from '@/lib/setup-readiness';
 import {
+  buildArtistInviteUrl,
+  classifyStripeKeyMode,
+  computeOwnershipProgress,
+  formatHandoffPacket,
+  isValidEmailAddress,
+  parseDnsSummary,
+  parseEmailList,
+  parseInfrastructureSummary,
+  parseOwnershipHandoffState,
+  resolveDefaultHandoffView,
+  resolveDnsTargetDomain,
+  validateStripeKeyPair,
+} from '@/lib/ownership-handoff-shared';
+import {
   canonicalCategoryStem,
   findSimilarCategoryMatch,
   homeHeroImagePositionClass,
@@ -1102,5 +1116,239 @@ describe('developer tickets', () => {
       createdAt: '2026-12-26T00:00:00.000Z',
       updatedAt: '2026-12-26T00:00:00.000Z',
     })).toContain('Environment: Mobile · 390×844 · Safari');
+  });
+});
+
+describe('ownership handoff helpers', () => {
+  it.each([
+    ['pk_live_123', 'live'],
+    ['sk_live_abc', 'live'],
+    ['rk_live_xyz', 'live'],
+    ['pk_test_123', 'test'],
+    ['sk_test_abc', 'test'],
+    ['rk_test_xyz', 'test'],
+    ['', 'missing'],
+    ['not_a_stripe_key', 'unknown'],
+  ] as const)('classifies Stripe key mode for %s', (input, expected) => {
+    expect(classifyStripeKeyMode(input)).toBe(expected);
+  });
+
+  it.each([
+    ['pk_live_1', 'sk_live_1', true],
+    ['pk_test_1', 'sk_test_1', true],
+    ['pk_live_1', 'rk_live_1', true],
+    ['', '', true],
+    ['pk_live_1', 'sk_test_1', false],
+    ['pk_test_1', 'sk_live_1', false],
+    ['sk_live_1', 'sk_live_1', false],
+    ['pk_live_1', 'pk_live_1', false],
+  ] as const)('validates Stripe key pair parity (%s, %s)', (pk, sk, expectedOk) => {
+    expect(validateStripeKeyPair(pk, sk).ok).toBe(expectedOk);
+  });
+
+  it('normalizes email lists and validates addresses', () => {
+    expect(parseEmailList('Artist@Example.com, dev@example.com, artist@example.com, ')).toEqual([
+      'artist@example.com',
+      'dev@example.com',
+    ]);
+    expect(isValidEmailAddress('artist@example.com')).toBe(true);
+    expect(isValidEmailAddress('bad-email')).toBe(false);
+    expect(isValidEmailAddress('bad@domain')).toBe(false);
+  });
+
+  it.each([
+    ['studio.art', 'gmail.com', 'studio.art'],
+    ['127.0.0.1', 'gmail.com', null],
+    ['localhost', 'resend.dev', null],
+    ['localhost', 'studio.art', 'studio.art'],
+    [null, 'outlook.com', null],
+  ] as const)('resolves DNS target domain (%s, %s) -> %s', (siteDomain, fromDomain, expected) => {
+    expect(resolveDnsTargetDomain(siteDomain, fromDomain)).toBe(expected);
+  });
+
+  it('parses DNS health records and provider nameservers', () => {
+    const dns = parseDnsSummary('studio.art', {
+      mx: ['route1.mx.cloudflare.net'],
+      txt: ['v=spf1 include:_spf.mx.cloudflare.net ~all'],
+      dmarcTxt: ['v=DMARC1; p=quarantine; rua=mailto:dmarc@studio.art'],
+      ns: ['abby.ns.cloudflare.com', 'bart.ns.cloudflare.com'],
+    });
+    expect(dns.checked).toBe(true);
+    expect(dns.hasMx).toBe(true);
+    expect(dns.hasSpf).toBe(true);
+    expect(dns.hasDmarc).toBe(true);
+    expect(dns.dmarcPolicy).toBe('quarantine');
+    expect(dns.nameserverProvider).toBe('Cloudflare');
+  });
+
+  it('extracts strictly non-secret infrastructure metadata from runtime env', () => {
+    const infra = parseInfrastructureSummary({
+      siteUrl: 'https://studio.art/',
+      smtpHost: 'smtp.resend.com',
+      databaseHealthy: true,
+      storageAssetCount: 12,
+      env: {
+        FLY_APP_NAME: 'my-studio',
+        FLY_REGION: 'ord',
+        DATABASE_URL: 'postgresql://user:supersecretpassword@ep-cool-host.us-east-2.aws.neon.tech/neondb',
+        AZURE_STORAGE_CONNECTION_STRING:
+          'DefaultEndpointsProtocol=https;AccountName=studioassets123;AccountKey=SUPER_SECRET_AZURE_KEY;EndpointSuffix=core.windows.net',
+        AZURE_STORAGE_CONTAINER: 'artist-site-assets',
+      },
+    });
+    const serialized = JSON.stringify(infra);
+    expect(infra.siteDomain).toBe('studio.art');
+    expect(infra.isHttpsPublicSite).toBe(true);
+    expect(infra.hosting.provider).toBe('Fly.io');
+    expect(infra.database.provider).toBe('Neon Postgres');
+    expect(infra.mediaStorage.accountName).toBe('studioassets123');
+    expect(infra.emailProvider.provider).toBe('Resend');
+    expect(serialized).not.toContain('supersecretpassword');
+    expect(serialized).not.toContain('SUPER_SECRET_AZURE_KEY');
+  });
+
+  it('parses handoff state safely, computes progress, and formats a secret-free packet', () => {
+    expect(parseOwnershipHandoffState('not-json')).toEqual({ services: {} });
+    const parsed = parseOwnershipHandoffState(
+      JSON.stringify({
+        services: {
+          hosting: { status: 'transferred', note: 'Moved to artist org' },
+          database: { status: 'in_progress' },
+          unknown_key: { status: 'transferred' },
+        },
+      }),
+    );
+    expect(parsed.services.hosting?.status).toBe('transferred');
+    expect((parsed.services as Record<string, unknown>).unknown_key).toBeUndefined();
+
+    const progress = computeOwnershipProgress({
+      paymentsReady: true,
+      emailReady: true,
+      accessReady: false,
+      analyticsConfigured: false,
+      services: parsed.services,
+    });
+    expect(progress.siteReadyCount).toBe(2);
+    expect(progress.siteTotalCount).toBe(3);
+    expect(progress.externalTransferredCount).toBe(1);
+    expect(progress.externalTotalCount).toBe(6);
+    expect(progress.percent).toBe(33);
+    expect(progress.allComplete).toBe(false);
+
+    const packet = formatHandoffPacket({
+      generatedAt: '2026-12-27T00:00:00.000Z',
+      siteName: 'Studio Art',
+      currentUserEmail: 'dev@studio.art',
+      state: parsed,
+      infrastructure: parseInfrastructureSummary({
+        siteUrl: 'https://studio.art',
+        smtpHost: 'smtp.resend.com',
+        databaseHealthy: true,
+        env: { FLY_APP_NAME: 'studio-app' },
+      }),
+      payments: {
+        checkoutMode: 'stripe',
+        publishableKey: 'pk_test_123',
+        publishableKeyMode: 'test',
+        secretKeyConfigured: true,
+        secretKeyMode: 'test',
+        webhookSecretConfigured: true,
+        automaticTaxEnabled: false,
+        keyPairMismatch: false,
+        liveReady: false,
+      },
+      email: {
+        deliveryMode: 'smtp',
+        smtpHost: 'smtp.resend.com',
+        smtpPort: '587',
+        smtpUser: 'resend',
+        smtpPasswordConfigured: true,
+        smtpFrom: 'Studio <hello@studio.art>',
+        fromAddress: 'hello@studio.art',
+        fromDomain: 'studio.art',
+        isSandboxSender: false,
+        contactEmail: 'artist@gmail.com',
+        artistEmail: 'artist@gmail.com',
+        supportEmail: 'artist@gmail.com',
+        newsletterFooterAddress: '',
+        developerEmail: 'dev@gmail.com',
+        contactMatchesDeveloper: false,
+        ready: false,
+        dns: parseDnsSummary('studio.art', { mx: ['route1.mx.cloudflare.net'], txt: ['v=spf1 ~all'], dmarcTxt: ['v=DMARC1; p=none'] }),
+      },
+      access: {
+        savedAdminEmails: ['artist@gmail.com'],
+        envAdminEmails: ['dev@gmail.com'],
+        developerEmail: 'dev@gmail.com',
+        entries: [
+          {
+            email: 'artist@gmail.com',
+            hasUserAccount: true,
+            inSavedSetting: true,
+            inEnvFallback: false,
+            isDeveloperEmail: false,
+            isCurrentUser: false,
+          },
+        ],
+        artistAccountReady: true,
+        hasEnvOnlyAdmins: true,
+      },
+      analytics: { ga4MeasurementId: '', facebookPixelId: '' },
+      catalog: { totalProducts: 5, unfulfilledOrders: 0, lowStockCount: 0, publishedPosts: 2 },
+      progress,
+    });
+    expect(packet).toContain('Studio Art — Ownership & Billing Handoff Packet');
+    expect(packet).toContain('Stripe in TEST mode');
+    expect(packet).toContain('[TRANSFERRED] App Hosting & Compute');
+    expect(packet).toContain('Never include passwords or secret keys');
+  });
+
+  it.each([
+    ['https://studio.art/', 'Artist@Studio.Art', false, 'https://studio.art/auth/signup?email=artist%40studio.art&callbackUrl=%2Fadmin%2Fownership'],
+    ['https://studio.art', 'artist@studio.art', true, 'https://studio.art/auth/signin?email=artist%40studio.art&callbackUrl=%2Fadmin%2Fownership'],
+  ])('buildArtistInviteUrl(%s, %s, %s)', (siteUrl, email, hasAccount, expected) => {
+    expect(buildArtistInviteUrl(siteUrl, email, hasAccount)).toBe(expected);
+  });
+
+  it.each([
+    [{ currentUserEmail: 'dev@studio.art', developerEmail: 'dev@studio.art', targetOwnerEmail: 'artist@studio.art' }, 'developer'],
+    [{ currentUserEmail: 'artist@studio.art', developerEmail: 'dev@studio.art', targetOwnerEmail: 'artist@studio.art' }, 'artist'],
+    [{ currentUserEmail: 'other@studio.art', developerEmail: 'dev@studio.art' }, 'artist'],
+  ] as const)('resolveDefaultHandoffView selects %s', (input, expected) => {
+    expect(resolveDefaultHandoffView(input)).toBe(expected);
+  });
+
+  it('tracks artistCoreComplete without blocking on optional GitHub repo and preserves persisted checklist state', () => {
+    const parsed = parseOwnershipHandoffState(
+      JSON.stringify({
+        targetOwnerName: 'Michal',
+        targetOwnerEmail: 'michal@studio.art',
+        services: {
+          domain_dns: { status: 'transferred', ownerLabel: 'michal@studio.art' },
+          hosting: { status: 'transferred', ownerLabel: 'michal@studio.art' },
+          database: { status: 'transferred', ownerLabel: 'michal@studio.art' },
+          media_storage: { status: 'transferred', ownerLabel: 'michal@studio.art' },
+          email_provider: { status: 'transferred', ownerLabel: 'michal@studio.art' },
+        },
+        checklist: {
+          email_received: { completed: true },
+          unknown_check: { completed: true },
+        },
+      }),
+    );
+    expect(parsed.checklist?.email_received?.completed).toBe(true);
+    expect((parsed.checklist as Record<string, unknown>)?.unknown_check).toBeUndefined();
+
+    const progress = computeOwnershipProgress({
+      paymentsReady: true,
+      emailReady: true,
+      accessReady: true,
+      analyticsConfigured: false,
+      services: parsed.services,
+    });
+    expect(progress.requiredExternalTransferredCount).toBe(5);
+    expect(progress.requiredExternalTotalCount).toBe(5);
+    expect(progress.artistCoreComplete).toBe(true);
+    expect(progress.allComplete).toBe(false);
   });
 });

@@ -4,7 +4,9 @@ import React, { FormEvent, useCallback, useEffect, useMemo, useState } from 'rea
 import Link from 'next/link';
 import useSWR from 'swr';
 import { useUnsavedChangesGuard } from '@/components/admin/useUnsavedChangesGuard';
+import AdminOwnershipHandoff from '@/components/AdminOwnershipHandoff';
 import { isResendSandboxSender } from '@/lib/email-shell';
+import { classifyStripeKeyMode } from '@/lib/ownership-handoff-shared';
 
 type SettingRecord = {
   key: string;
@@ -25,7 +27,7 @@ type SettingField = {
   visibleWhen?: (draft: Record<string, string>) => boolean;
 };
 
-type SettingsTabId = 'general' | 'commerce' | 'email' | 'integrations';
+export type SettingsTabId = 'general' | 'commerce' | 'email' | 'integrations' | 'ownership';
 
 type SettingsGroup = {
   id: string;
@@ -40,6 +42,7 @@ const SETTINGS_TABS: Array<{ id: SettingsTabId; label: string }> = [
   { id: 'commerce', label: 'Payments & Shipping' },
   { id: 'email', label: 'Email & Newsletter' },
   { id: 'integrations', label: 'Integrations' },
+  { id: 'ownership', label: 'Ownership & Handoff' },
 ];
 
 const BOOL_OPTIONS: SettingFieldOption[] = [
@@ -398,8 +401,10 @@ function integrationStatuses(settings: Record<string, SettingRecord>, draft: Rec
   const hasStripePublishable =
     settings.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY?.status === 'configured'
     || Boolean(draft.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY?.trim());
+  const stripePublishableMode = classifyStripeKeyMode(draft.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY);
+  const stripeTestMode = checkoutMode === 'stripe' && stripePublishableMode === 'test';
   const stripeReady = hasStripeSecret && hasStripePublishable;
-  const paymentsOk = checkoutMode === 'manual' || stripeReady;
+  const paymentsOk = checkoutMode === 'manual' || (stripeReady && !stripeTestMode);
 
   const emailMode = draft.EMAIL_DELIVERY_MODE || 'log';
   const emailSandboxSender = emailMode === 'smtp' && isResendSandboxSender(draft.SMTP_FROM);
@@ -435,14 +440,16 @@ function integrationStatuses(settings: Record<string, SettingRecord>, draft: Rec
       detail: checkoutMode === 'manual'
         ? 'Manual purchase requests'
         : stripeReady
-          ? 'Stripe connected'
+          ? stripeTestMode
+            ? 'Stripe connected (Test mode — switch to live keys)'
+            : 'Stripe live connected'
           : !hasStripePublishable
             ? 'Add Stripe publishable key'
             : 'Add Stripe secret key',
       targetId: adminSettingFieldId(
         checkoutMode === 'manual'
           ? 'CHECKOUT_MODE'
-          : !hasStripePublishable
+          : !hasStripePublishable || stripeTestMode
             ? 'NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY'
             : 'STRIPE_SECRET_KEY',
       ),
@@ -506,8 +513,12 @@ function integrationStatuses(settings: Record<string, SettingRecord>, draft: Rec
 
 export default function AdminSettings({
   onSelectTab,
+  initialSection = 'general',
+  onSectionChange,
 }: {
   onSelectTab?: (tab: string) => void;
+  initialSection?: SettingsTabId;
+  onSectionChange?: (section: SettingsTabId) => void;
 } = {}) {
   const {
     data: settingsResponse,
@@ -522,12 +533,31 @@ export default function AdminSettings({
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [savedDraft, setSavedDraft] = useState<Record<string, string>>({});
   const [initialized, setInitialized] = useState(false);
-  const [activeSettingsTab, setActiveSettingsTab] = useState<SettingsTabId>('general');
+  const [activeSettingsTab, setActiveSettingsTab] = useState<SettingsTabId>(initialSection);
   const [pendingFocusId, setPendingFocusId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [testingEmail, setTestingEmail] = useState(false);
   const [copiedCronUrl, setCopiedCronUrl] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+
+  useEffect(() => {
+    setActiveSettingsTab(initialSection);
+  }, [initialSection]);
+
+  const handleTabSelect = useCallback((nextTab: SettingsTabId) => {
+    setActiveSettingsTab(nextTab);
+    onSectionChange?.(nextTab);
+  }, [onSectionChange]);
+
+  const refreshFromServer = useCallback(async () => {
+    const fresh = await mutateSettings();
+    if (!fresh?.settings) return;
+    const records = Object.fromEntries(fresh.settings.map((item) => [item.key, item]));
+    const nextDraft = buildEditableDraft(fresh.settings);
+    setSettings(records);
+    setSavedDraft(nextDraft);
+    setDraft(nextDraft);
+  }, [mutateSettings]);
 
   useEffect(() => {
     if (!settingsResponse?.settings) return;
@@ -549,10 +579,10 @@ export default function AdminSettings({
   const jumpToSettingTarget = useCallback((elementId: string) => {
     const targetTab = resolveTabForTarget(elementId);
     if (targetTab) {
-      setActiveSettingsTab(targetTab);
+      handleTabSelect(targetTab);
     }
     setPendingFocusId(elementId);
-  }, []);
+  }, [handleTabSelect]);
 
   useEffect(() => {
     if (loading || !pendingFocusId) return;
@@ -652,17 +682,17 @@ export default function AdminSettings({
     : '/api/cron/marketing';
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-6">
+    <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h2 className="text-xl font-semibold text-gray-900">Settings</h2>
           <p className="mt-0.5 text-sm text-gray-600">
-            Configure access, payments, email, shipping, and optional integrations. Provider fields appear only when selected.
+            Configure access, payments, email, shipping, integrations, and ownership handoff. Provider fields appear only when selected.
           </p>
         </div>
       </div>
 
-      {displayMessage && (
+      {displayMessage && activeSettingsTab !== 'ownership' && (
         <div
           role={displayMessage.type === 'error' ? 'alert' : 'status'}
           className={`rounded-lg border p-3.5 text-sm ${
@@ -675,32 +705,34 @@ export default function AdminSettings({
         </div>
       )}
 
-      <section className="rounded-lg border border-gray-200 bg-white p-5">
-        <h3 className="text-base font-semibold text-gray-900">Integration status</h3>
-        <p className="mt-0.5 text-sm text-gray-600">Quick view of what is ready for customers.</p>
-        <ul className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {statuses.map((status) => (
-            <li key={status.label} className="flex items-start justify-between gap-2 rounded-md border border-gray-200 p-3">
-              <div className="flex min-w-0 items-start gap-2.5">
-                <span className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${status.ok ? 'bg-green-500' : 'bg-amber-400'}`} aria-hidden="true" />
-                <div className="min-w-0">
-                  <p className="text-sm font-medium text-gray-900">{status.label}</p>
-                  <p className="text-xs text-gray-600">{status.detail}</p>
+      {activeSettingsTab !== 'ownership' && (
+        <section className="rounded-lg border border-gray-200 bg-white p-5">
+          <h3 className="text-base font-semibold text-gray-900">Integration status</h3>
+          <p className="mt-0.5 text-sm text-gray-600">Quick view of what is ready for customers.</p>
+          <ul className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {statuses.map((status) => (
+              <li key={status.label} className="flex items-start justify-between gap-2 rounded-md border border-gray-200 p-3">
+                <div className="flex min-w-0 items-start gap-2.5">
+                  <span className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${status.ok ? 'bg-green-500' : 'bg-amber-400'}`} aria-hidden="true" />
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-gray-900">{status.label}</p>
+                    <p className="text-xs text-gray-600">{status.detail}</p>
+                  </div>
                 </div>
-              </div>
-              {!status.ok && (
-                <button
-                  type="button"
-                  onClick={() => jumpToSettingTarget(status.targetId)}
-                  className="shrink-0 text-xs font-medium text-primary hover:underline"
-                >
-                  Configure
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
-      </section>
+                {!status.ok && (
+                  <button
+                    type="button"
+                    onClick={() => jumpToSettingTarget(status.targetId)}
+                    className="shrink-0 text-xs font-medium text-primary hover:underline"
+                  >
+                    Configure
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {/* Settings category tabs */}
       <div className="flex flex-wrap gap-2" role="tablist" aria-label="Settings sections">
@@ -715,9 +747,9 @@ export default function AdminSettings({
               aria-selected={active}
               onClick={() => {
                 clearSettingsHash();
-                setActiveSettingsTab(tab.id);
+                handleTabSelect(tab.id);
               }}
-              className={`inline-flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium transition-colors ${
+              className={`inline-flex items-center gap-2 whitespace-nowrap rounded-md px-3.5 py-2 text-sm font-medium transition-colors ${
                 active
                   ? 'bg-gray-900 text-white'
                   : 'border border-gray-300 bg-white text-gray-700 hover:bg-gray-50'
@@ -734,6 +766,19 @@ export default function AdminSettings({
           );
         })}
       </div>
+
+      {activeSettingsTab === 'ownership' ? (
+        <AdminOwnershipHandoff
+          onSettingsUpdated={() => {
+            void refreshFromServer();
+          }}
+          onJumpToSettingsTab={(tab) => {
+            clearSettingsHash();
+            handleTabSelect(tab);
+          }}
+        />
+      ) : (
+      <form onSubmit={handleSubmit} className="space-y-6">
 
       {visibleGroups.map((group) => {
         const visibleFields = group.keys.filter((field) => !field.visibleWhen || field.visibleWhen(draft));
@@ -886,6 +931,8 @@ export default function AdminSettings({
           {saving ? 'Saving...' : 'Save Settings'}
         </button>
       </div>
-    </form>
+      </form>
+      )}
+    </div>
   );
 }

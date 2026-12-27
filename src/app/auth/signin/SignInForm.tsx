@@ -75,14 +75,16 @@ export function authErrorMessage(errorCode: string | null | undefined): string {
 export default function SignInForm({
   callbackUrlParam,
   errorParam = null,
+  initialEmail = '',
   googleEnabled = false,
 }: {
   callbackUrlParam: string | null;
   errorParam?: string | null;
+  initialEmail?: string;
   googleEnabled?: boolean;
 }) {
   const router = useRouter();
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(initialEmail.trim());
   const [password, setPassword] = useState('');
   const [error, setError] = useState(() => authErrorMessage(errorParam));
   const [isLoading, setIsLoading] = useState(false);

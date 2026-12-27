@@ -7,6 +7,11 @@ import { getConfig, isSecretSettingKey, maskSecret, setConfig } from '@/lib/conf
 import { brandedEmailHtml, getEmailBrand, getEmailDeliveryStatus, sendTemplateEmail } from '@/lib/email';
 import { escapeHtml } from '@/lib/email-shell';
 import { sanitizeRichHtml } from '@/lib/content-sanitize';
+import {
+  isValidEmailAddress,
+  parseEmailList,
+  validateStripeKeyPair,
+} from '@/lib/ownership-handoff-shared';
 import { LEGAL_PAGES, SITE_CONTENT_KEYS } from '@/lib/site-content-shared';
 
 const SETTING_KEYS = [
@@ -139,7 +144,9 @@ export async function PUT(request: NextRequest) {
     await requireAdmin();
     const payload = SettingsPayloadSchema.parse(await request.json());
 
-    const updatedKeys = new Set<string>();
+    // Normalize incoming settings once so cross-field validations run before any write.
+    const normalizedEntries: Array<[string, string]> = [];
+    const incomingMap = new Map<string, string>();
     for (const [rawKey, rawValue] of Object.entries(payload.settings)) {
       const key = rawKey.trim().toUpperCase();
       if (!SETTING_KEY_SET.has(key) || READ_ONLY_SETTING_KEYS.has(key)) continue;
@@ -149,7 +156,49 @@ export async function PUT(request: NextRequest) {
       if (HTML_SETTING_KEYS.has(key) && value) {
         value = sanitizeRichHtml(value);
       }
+      normalizedEntries.push([key, value]);
+      incomingMap.set(key, value);
+    }
 
+    // Prevent mismatched Stripe Live/Test key pairs or malformed key prefixes.
+    if (
+      incomingMap.has('NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY')
+      || incomingMap.has('STRIPE_SECRET_KEY')
+    ) {
+      const effectivePk = incomingMap.has('NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY')
+        ? incomingMap.get('NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY')
+        : await getConfig('NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY');
+      const effectiveSk = incomingMap.has('STRIPE_SECRET_KEY')
+        ? incomingMap.get('STRIPE_SECRET_KEY')
+        : await getConfig('STRIPE_SECRET_KEY');
+      const pairValidation = validateStripeKeyPair(effectivePk, effectiveSk);
+      if (!pairValidation.ok) {
+        return NextResponse.json({ error: pairValidation.error }, { status: 400 });
+      }
+    }
+
+    // Validate ADMIN_EMAILS format and guard against locking out all admins.
+    if (incomingMap.has('ADMIN_EMAILS')) {
+      const rawAdmins = incomingMap.get('ADMIN_EMAILS') || '';
+      const parsedAdmins = parseEmailList(rawAdmins);
+      const invalidEmail = parsedAdmins.find((email) => !isValidEmailAddress(email));
+      if (invalidEmail) {
+        return NextResponse.json(
+          { error: `Invalid admin email address: "${invalidEmail}". Use comma-separated valid emails.` },
+          { status: 400 },
+        );
+      }
+      const envAdmins = parseEmailList(process.env.ADMIN_EMAILS);
+      if (parsedAdmins.length === 0 && envAdmins.length === 0) {
+        return NextResponse.json(
+          { error: 'Keep at least one valid admin email so Studio access is never locked out.' },
+          { status: 400 },
+        );
+      }
+    }
+
+    const updatedKeys = new Set<string>();
+    for (const [key, value] of normalizedEntries) {
       await setConfig(key, value, { encrypt: isSecretSettingKey(key) });
       updatedKeys.add(key);
     }

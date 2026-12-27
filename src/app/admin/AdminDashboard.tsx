@@ -181,6 +181,7 @@ function resolveAdminTab(
   for (const value of candidates) {
     if (value === 'inventory') return 'products';
     if (value === 'tickets' || value === 'feedback') return 'inbox';
+    if (value === 'ownership' || value === 'handoff') return 'settings';
     // Backwards compatibility for old ?tab=newsletter&view=automations or ?tab=newsletter&automation=<id> links.
     if (value === 'newsletter' && (viewParam === 'automations' || Boolean(automationParam))) {
       return 'automations';
@@ -245,6 +246,18 @@ export default function AdminDashboard({ initialTab = null }: AdminDashboardProp
     )
       ? 'feedback'
       : 'messages';
+  const settingsView: 'general' | 'commerce' | 'email' | 'integrations' | 'ownership' =
+    activeTab === 'settings' && (
+      rawViewParam === 'ownership'
+      || rawViewParam === 'handoff'
+      || rawTabParam === 'ownership'
+      || rawTabParam === 'handoff'
+      || (!rawTabParam && (initialTab === 'ownership' || initialTab === 'handoff'))
+    )
+      ? 'ownership'
+      : activeTab === 'settings' && (rawViewParam === 'commerce' || rawViewParam === 'email' || rawViewParam === 'integrations')
+        ? rawViewParam
+        : 'general';
   const activeJobIdParam = activeTab === 'orders' ? searchParams.get('job') : null;
   const activeReportIdParam =
     activeTab === 'inbox' && inboxView === 'feedback'
@@ -281,7 +294,8 @@ export default function AdminDashboard({ initialTab = null }: AdminDashboardProp
         options.view === 'orders' ||
         options.view === 'messages' ||
         options.view === 'newsletters' ||
-        options.view === 'promos'
+        options.view === 'promos' ||
+        options.view === 'general'
       ) {
         params.delete('view');
       } else {
@@ -289,7 +303,7 @@ export default function AdminDashboard({ initialTab = null }: AdminDashboardProp
       }
     } else if (tab !== activeTab) {
       params.delete('view');
-    } else if (tab !== 'newsletter' && tab !== 'products' && tab !== 'orders' && tab !== 'marketing' && tab !== 'inbox') {
+    } else if (tab !== 'newsletter' && tab !== 'products' && tab !== 'orders' && tab !== 'marketing' && tab !== 'inbox' && tab !== 'settings') {
       params.delete('view');
     }
     if (tab === 'orders' && options?.job) {
@@ -1134,7 +1148,11 @@ export default function AdminDashboard({ initialTab = null }: AdminDashboardProp
           <AnalyticsDashboard onSelectTab={handleSelectTabString} />
         )}
         {activeTab === 'settings' && (
-          <AdminSettings onSelectTab={handleSelectTabString} />
+          <AdminSettings
+            onSelectTab={handleSelectTabString}
+            initialSection={settingsView}
+            onSectionChange={(section) => selectTab('settings', undefined, { view: section })}
+          />
         )}
       </div>
 
