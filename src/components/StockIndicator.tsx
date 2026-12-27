@@ -63,7 +63,7 @@ export function StockIndicator({
   if (isLoading) {
     return (
       <div className={`animate-pulse ${className}`}>
-        <div className="h-4 bg-gray-200 rounded w-20"></div>
+        <div className="h-4 bg-surface-sunken rounded w-20"></div>
       </div>
     );
   }
@@ -74,7 +74,7 @@ export function StockIndicator({
     }
     return (
       <div className={className}>
-        <span className="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium border text-green-600 bg-green-50 border-green-200">
+        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border border-theme-border bg-surface-elevated text-ink-muted">
           {missingInventoryLabel}
         </span>
       </div>

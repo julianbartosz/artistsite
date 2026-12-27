@@ -3,6 +3,7 @@ import { Footer } from '@/components/Footer';
 import {
   DEFAULT_NAVIGATION,
   DEFAULT_SITE_IDENTITY,
+  LEGAL_PAGES,
   instagramProfileHref,
   isMeaningfulSiteText,
   normalizeNavigation,
@@ -16,6 +17,7 @@ describe('Footer Component', () => {
 
     expect(screen.getByText(new RegExp(`© ${new Date().getFullYear()} Michal Elena`))).toBeInTheDocument();
     expect(screen.getByText(/All rights reserved\./)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Report a problem' })).toBeInTheDocument();
   });
 
   it('renders social media links', () => {
@@ -40,7 +42,7 @@ describe('Footer Component', () => {
     render(<Footer />);
 
     const footer = screen.getByRole('contentinfo');
-    expect(footer).toHaveClass('bg-primary', 'text-white');
+    expect(footer).toHaveClass('bg-footer-bg', 'text-footer-ink');
   });
 
   it('uses artist-configured footer links and visibility', () => {
@@ -114,6 +116,25 @@ describe('Footer Component', () => {
     expect(linkGrid).toBe(legalHeading.parentElement?.parentElement);
     expect(linkGrid).toHaveClass('grid', 'grid-cols-2');
   });
+
+  it.each(['columns', 'centered'] as const)(
+    'renders all legal links including Shipping, Returns & Refunds in %s footer layout',
+    (footerLayout) => {
+      render(
+        <Footer
+          siteIdentity={{
+            ...DEFAULT_SITE_IDENTITY,
+            theme: { ...DEFAULT_SITE_IDENTITY.theme, footerLayout },
+          }}
+        />,
+      );
+
+      for (const page of LEGAL_PAGES) {
+        expect(screen.getByRole('link', { name: page.title })).toHaveAttribute('href', page.href);
+      }
+      expect(screen.getByRole('link', { name: 'Shipping, Returns & Refunds' })).toHaveAttribute('href', '/shipping-returns');
+    },
+  );
 
   it('creates and verifies collector feed tokens', async () => {
     const previous = process.env.NEXTAUTH_SECRET;

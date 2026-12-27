@@ -1,8 +1,8 @@
-import type { SiteContentPage } from '@/lib/site-content-shared';
+import { isCustomNavKey, type SiteContentPage } from '@/lib/site-content-shared';
 
 export type CmsEditTarget = {
   adminTab: 'pages' | 'products' | 'portfolio' | 'posts' | 'settings';
-  page?: SiteContentPage;
+  page?: SiteContentPage | `custom:${string}`;
   section?: string;
   label: string;
 };
@@ -22,6 +22,7 @@ export const CMS_EDIT_TARGETS: Record<string, CmsEditTarget> = {
   'contact:header': { adminTab: 'pages', page: 'contact', section: 'header', label: 'Edit contact page' },
   'contact:sidebar': { adminTab: 'pages', page: 'contact', section: 'sidebar', label: 'Edit contact sidebar' },
   'portfolio:listing': { adminTab: 'pages', page: 'portfolio', section: 'listing', label: 'Edit portfolio page' },
+  'portfolio:sketchbooks': { adminTab: 'pages', page: 'portfolio', section: 'sketchbooks', label: 'Edit sketchbooks' },
   'shop:listing': { adminTab: 'pages', page: 'shop', section: 'listing', label: 'Edit shop page' },
   'shop:purchase': { adminTab: 'pages', page: 'shop', section: 'purchase', label: 'Edit purchase information' },
   'shop:checkout': { adminTab: 'pages', page: 'shop', section: 'checkout', label: 'Edit checkout copy' },
@@ -35,8 +36,20 @@ export const CMS_EDIT_TARGETS: Record<string, CmsEditTarget> = {
   posts: { adminTab: 'posts', label: 'Manage updates' },
 };
 
+export function resolveCmsEditTarget(targetKey: string): CmsEditTarget | undefined {
+  if (CMS_EDIT_TARGETS[targetKey]) return CMS_EDIT_TARGETS[targetKey];
+  if (isCustomNavKey(targetKey)) {
+    return {
+      adminTab: 'pages',
+      page: targetKey,
+      label: 'Edit page',
+    };
+  }
+  return undefined;
+}
+
 export function cmsEditHref(targetKey: string): string {
-  const target = CMS_EDIT_TARGETS[targetKey];
+  const target = resolveCmsEditTarget(targetKey);
   if (!target) return '/admin?tab=pages';
 
   const params = new URLSearchParams({ tab: target.adminTab });

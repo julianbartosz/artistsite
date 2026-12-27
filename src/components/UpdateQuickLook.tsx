@@ -74,30 +74,30 @@ export default function UpdateQuickLook({
       onClick={onClose}
     >
       <div
-        className="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-t-2xl bg-surface shadow-xl sm:rounded-2xl"
+        className="max-h-[92vh] w-full max-w-3xl overflow-y-auto rounded-t-2xl bg-surface-elevated text-ink shadow-xl sm:rounded-2xl"
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="flex items-center justify-between border-b px-4 py-3">
+        <div className="flex items-center justify-between border-b border-theme-border px-4 py-3">
           <div>
-            <p className="text-xs font-medium uppercase tracking-wide text-gray-500">
+            <p className="text-xs font-medium uppercase tracking-wide text-ink-muted">
               {[isShort ? studioLabel : journalLabel, post.visibility === 'private' ? privateLabel : null, post.featured ? featuredLabel : null]
                 .filter(Boolean)
                 .join(' · ')}
             </p>
-            <h2 className="text-lg font-semibold text-gray-900">{headline}</h2>
+            <h2 className="text-lg font-semibold text-ink">{headline}</h2>
           </div>
-          <button ref={closeRef} type="button" onClick={onClose} className="rounded-md px-2 py-1 text-sm text-gray-600 hover:bg-gray-100">Close</button>
+          <button ref={closeRef} type="button" onClick={onClose} className="rounded-md px-2 py-1 text-sm text-ink-muted hover:bg-surface-muted hover:text-ink">Close</button>
         </div>
 
         <div className="p-4 sm:p-6 space-y-4">
-          <p className="text-sm text-gray-500">{dateLabel}{post.location ? ` · ${post.location}` : ''}{post.processStage ? ` · ${post.processStage}` : ''}</p>
+          <p className="text-sm text-ink-muted">{dateLabel}{post.location ? ` · ${post.location}` : ''}{post.processStage ? ` · ${post.processStage}` : ''}</p>
           {post.pullQuote && (
-            <blockquote className="border-l-4 border-primary/40 pl-4 text-lg italic text-gray-700">{post.pullQuote}</blockquote>
+            <blockquote className="border-l-4 border-primary/40 pl-4 text-lg italic text-ink/85">{post.pullQuote}</blockquote>
           )}
           {post.media.length > 0 && <PostMedia items={post.media} title={post.title} layout="detail" enableKeyboard />}
-          {!isShort && post.excerpt && <p className="text-gray-700">{post.excerpt}</p>}
+          {!isShort && post.excerpt && <p className="text-ink/85">{post.excerpt}</p>}
 
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t pt-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-theme-border pt-3">
             {actions}
             <Link href={updatesPostPath(post.slug)} className="btn-primary inline-flex px-4 py-2 text-sm">
               View full post

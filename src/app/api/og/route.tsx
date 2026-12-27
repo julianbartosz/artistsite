@@ -1,6 +1,11 @@
 import { ImageResponse } from 'next/og';
 import { NextRequest } from 'next/server';
-import { PAGE_TONES, getPublishedSiteContent } from '@/lib/site-content';
+import {
+  bestInkForBackground,
+  ensureContrast,
+  getPublishedSiteContent,
+  resolveThemeCanvas,
+} from '@/lib/site-content';
 import { brandMonogram } from '@/lib/brand';
 import { brandImageFonts } from '@/lib/brand-fonts';
 import { getSiteUrl } from '@/lib/config';
@@ -20,8 +25,15 @@ export async function GET(request: NextRequest) {
     const { searchParams } = new URL(request.url);
     const identity = await getPublishedSiteContent('identity');
     const { theme } = identity;
-    const tone = PAGE_TONES[theme.pageTone];
-    const { heading, body, fonts } = await brandImageFonts(theme.fontPreset);
+    const tone = resolveThemeCanvas(theme);
+    const primaryInk = bestInkForBackground(theme.primaryColor);
+    const titleColor = theme.headingColorMode === 'accent'
+      ? ensureContrast(theme.accentColor, tone.page, 4.5)
+      : theme.headingColorMode === 'primary'
+        ? ensureContrast(theme.primaryColor, tone.page, 4.5)
+        : tone.ink;
+    const accentOnPage = ensureContrast(theme.accentColor, tone.page, 4.5);
+    const { heading, body, fonts } = await brandImageFonts(theme);
 
     const title = searchParams.get('title')?.trim() || identity.siteName;
     const subtitle = (searchParams.get('subtitle') ?? searchParams.get('description'))?.trim()
@@ -60,19 +72,19 @@ export async function GET(request: NextRequest) {
                   alignItems: 'center',
                   justifyContent: 'center',
                   background: theme.primaryColor,
-                  color: '#ffffff',
+                  color: primaryInk,
                   fontFamily: heading,
                   fontSize: 28,
                 }}
               >
                 {brandMonogram(identity.siteName)}
               </div>
-              <div style={{ marginLeft: 20, fontSize: 28, color: '#374151' }}>{identity.siteName}</div>
+              <div style={{ marginLeft: 20, fontSize: 28, color: tone.ink }}>{identity.siteName}</div>
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column' }}>
               {eyebrow ? (
-                <div style={{ fontSize: 24, color: theme.accentColor, textTransform: 'uppercase', letterSpacing: '0.12em', marginBottom: 20 }}>
+                <div style={{ fontSize: 24, color: accentOnPage, textTransform: 'uppercase', letterSpacing: '0.12em', marginBottom: 20 }}>
                   {eyebrow}
                 </div>
               ) : null}
@@ -81,22 +93,22 @@ export async function GET(request: NextRequest) {
                   fontFamily: heading,
                   fontSize: title.length > 60 ? 60 : 76,
                   lineHeight: 1.08,
-                  color: theme.primaryColor,
+                  color: titleColor,
                   letterSpacing: '-0.01em',
                 }}
               >
                 {title}
               </div>
               {subtitle ? (
-                <div style={{ marginTop: 24, fontSize: 30, fontWeight: 400, lineHeight: 1.35, color: '#4b5563', maxWidth: 940 }}>
+                <div style={{ marginTop: 24, fontSize: 30, fontWeight: 400, lineHeight: 1.35, color: tone.inkMuted, maxWidth: 940 }}>
                   {subtitle.length > 150 ? `${subtitle.slice(0, 147)}…` : subtitle}
                 </div>
               ) : null}
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center' }}>
-              <div style={{ width: 72, height: 6, background: theme.accentColor }} />
-              <div style={{ marginLeft: 20, fontSize: 24, color: theme.accentColor }}>{host}</div>
+              <div style={{ width: 72, height: 6, background: accentOnPage }} />
+              <div style={{ marginLeft: 20, fontSize: 24, color: accentOnPage }}>{host}</div>
             </div>
           </div>
         </div>

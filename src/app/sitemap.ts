@@ -3,8 +3,9 @@ import { getAllProducts } from '@/lib/commerce-server';
 import { PRODUCT_IMAGE_FALLBACK, productImageSrc } from '@/lib/commerce';
 import { isVideoUrl } from '@/lib/image-variant-url';
 import { getAllPosts } from '@/lib/markdown';
-import { UPDATES_PATH, updatesPostPath } from '@/lib/site-content-shared';
+import { LEGAL_PAGES, UPDATES_PATH, updatesPostPath } from '@/lib/site-content-shared';
 import { getAllArtworks } from '@/lib/portfolio';
+import { getPublishedSiteContent } from '@/lib/site-content';
 import { getSiteUrl } from '@/lib/config';
 import { escapeHtml } from '@/lib/email-shell';
 import { absoluteUrl } from '@/lib/utils';
@@ -26,13 +27,32 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { url: link(UPDATES_PATH), lastModified: new Date(), changeFrequency: 'daily', priority: 0.8 },
     { url: link('/shop'), lastModified: new Date(), changeFrequency: 'daily', priority: 0.9 },
     { url: link('/contact'), lastModified: new Date(), changeFrequency: 'monthly', priority: 0.7 },
-    { url: link('/terms'), lastModified: new Date(), changeFrequency: 'yearly', priority: 0.3 },
-    { url: link('/privacy'), lastModified: new Date(), changeFrequency: 'yearly', priority: 0.3 },
+    ...LEGAL_PAGES.map((page) => ({
+      url: link(page.href),
+      lastModified: new Date(),
+      changeFrequency: 'yearly' as const,
+      priority: 0.3,
+    })),
   ];
 
   let productPages: MetadataRoute.Sitemap = [];
   let blogPages: MetadataRoute.Sitemap = [];
   let portfolioPages: MetadataRoute.Sitemap = [];
+  let customPageEntries: MetadataRoute.Sitemap = [];
+
+  try {
+    const customPages = await getPublishedSiteContent('customPages');
+    customPageEntries = customPages.pages
+      .filter((page) => page.status === 'published')
+      .map((page) => ({
+        url: link(`/${page.slug}`),
+        lastModified: page.updatedAt ? new Date(page.updatedAt) : new Date(),
+        changeFrequency: 'weekly',
+        priority: 0.7,
+      }));
+  } catch (error) {
+    console.error('Error fetching custom pages for sitemap:', error);
+  }
 
   try {
     const products = await getAllProducts();
@@ -72,5 +92,5 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     console.error('Error fetching artworks for sitemap:', error);
   }
 
-  return [...staticPages, ...productPages, ...blogPages, ...portfolioPages];
+  return [...staticPages, ...customPageEntries, ...productPages, ...blogPages, ...portfolioPages];
 }

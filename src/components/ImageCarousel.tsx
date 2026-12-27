@@ -38,6 +38,10 @@ export type ImageCarouselProps = {
   showCounter?: boolean;
   /** Listen for ArrowLeft/ArrowRight keyboard shortcuts while mounted (for open modals). */
   enableKeyboard?: boolean;
+  /** Cross-fade to the second image on hover when multiple photos exist (ideal for product/artwork cards). */
+  hoverSwap?: boolean;
+  /** Preserve the artwork's intrinsic aspect ratio instead of cropping into a fixed box. */
+  naturalAspect?: boolean;
   /** Optional badges, wishlist buttons, or overlays rendered inside the frame. */
   children?: React.ReactNode;
 };
@@ -55,18 +59,21 @@ export default function ImageCarousel({
   variantSize,
   activeIndex: controlledIndex,
   onIndexChange,
-  className = 'relative aspect-square bg-gray-100 overflow-hidden',
+  className = 'relative aspect-square bg-surface-sunken overflow-hidden',
   imageClassName = 'object-cover',
   sizes = '(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw',
   priority = false,
   alwaysShowControls = false,
   showCounter = false,
   enableKeyboard = false,
+  hoverSwap = false,
+  naturalAspect = false,
   children,
 }: ImageCarouselProps) {
   const safeImages = images.length > 0 ? images : [PRODUCT_IMAGE_FALLBACK];
   const isControlled = typeof controlledIndex === 'number';
   const [internalIndex, setInternalIndex] = useState(0);
+  const [hasInteracted, setHasInteracted] = useState(false);
   const [fallbackLevels, setFallbackLevels] = useState<Record<string, number>>({});
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
   const suppressNextClickRef = useRef(false);
@@ -81,12 +88,14 @@ export default function ImageCarousel({
   useEffect(() => {
     if (!isControlled) {
       setInternalIndex(0);
+      setHasInteracted(false);
     }
   }, [firstImageKey, count, isControlled]);
 
   const setIndex = useCallback(
     (next: number) => {
       const wrapped = ((next % count) + count) % count;
+      setHasInteracted(true);
       if (!isControlled) {
         setInternalIndex(wrapped);
       }
@@ -181,6 +190,14 @@ export default function ImageCarousel({
   // Keep native <video controls> unobstructed on modals and detail views (thumbnail strips & arrows handle navigation).
   const interactiveVideo = isVideo && !href;
 
+  const secondRawUrl = hoverSwap && hasMultiple && index === 0 && !hasInteracted && !isVideo
+    ? safeImages[1]
+    : null;
+  const canHoverSwap = Boolean(secondRawUrl && !isVideoUrl(secondRawUrl) && (fallbackLevels[secondRawUrl] ?? 0) < 2);
+  const secondSrc = canHoverSwap && secondRawUrl
+    ? ((fallbackLevels[secondRawUrl] ?? 0) === 0 && variantSize ? pickVariantUrl(secondRawUrl, variantSize) : secondRawUrl)
+    : null;
+
   const mediaNode = isVideo ? (
     interactiveVideo ? (
       <video
@@ -204,17 +221,61 @@ export default function ImageCarousel({
         className={`h-full w-full ${imageClassName}`}
       />
     )
+  ) : naturalAspect ? (
+    <div className="relative w-full overflow-hidden">
+      <img
+        src={resolvedSrc}
+        alt={imageAlt}
+        loading={priority && index === 0 ? 'eager' : 'lazy'}
+        onError={handleImageError}
+        className={`block w-full h-auto ${imageClassName}`}
+      />
+      {secondSrc && secondRawUrl && (
+        <img
+          src={secondSrc}
+          alt=""
+          aria-hidden="true"
+          loading="lazy"
+          className={`absolute inset-0 h-full w-full ${imageClassName} opacity-0 transition-[opacity,transform] duration-300 [@media(hover:hover)]:group-hover/carousel:opacity-100`}
+          onError={() => {
+            setFallbackLevels((current) => ({
+              ...current,
+              [secondRawUrl]: (current[secondRawUrl] ?? 0) + 1,
+            }));
+          }}
+        />
+      )}
+    </div>
   ) : (
-    <Image
-      src={resolvedSrc}
-      alt={imageAlt}
-      fill
-      className={imageClassName}
-      sizes={sizes}
-      priority={priority && index === 0}
-      unoptimized={unoptimized}
-      onError={handleImageError}
-    />
+    <>
+      <Image
+        src={resolvedSrc}
+        alt={imageAlt}
+        fill
+        className={imageClassName}
+        sizes={sizes}
+        priority={priority && index === 0}
+        unoptimized={unoptimized}
+        onError={handleImageError}
+      />
+      {secondSrc && secondRawUrl && (
+        <Image
+          src={secondSrc}
+          alt=""
+          aria-hidden="true"
+          fill
+          className={`${imageClassName} opacity-0 transition-[opacity,transform] duration-300 [@media(hover:hover)]:group-hover/carousel:opacity-100`}
+          sizes={sizes}
+          unoptimized={secondSrc.startsWith('/uploads/') || shouldUnoptimizeImage(secondSrc)}
+          onError={() => {
+            setFallbackLevels((current) => ({
+              ...current,
+              [secondRawUrl]: (current[secondRawUrl] ?? 0) + 1,
+            }));
+          }}
+        />
+      )}
+    </>
   );
 
   const arrowVisibilityClass = alwaysShowControls

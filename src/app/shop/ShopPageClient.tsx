@@ -133,9 +133,14 @@ export default function ShopPageClient({
   };
 
   const purchaseInfo = pageContent.purchaseInfo ?? DEFAULT_SHOP_PAGE.purchaseInfo;
+  const layout = pageContent.layout ?? DEFAULT_SHOP_PAGE.layout;
   const heroPadding = listingHeroPaddingClass(pageContent.hero?.height ?? 'compact');
-  const productGridClass = gridColumnsClass(pageContent.layout?.gridColumns ?? '3');
-  const showFilters = pageContent.layout?.showFilters ?? true;
+  const productGridClass = gridColumnsClass(layout.gridColumns ?? '3');
+  const showFilters = layout.showFilters ?? true;
+  const filterStyle = layout.filterStyle ?? 'sidebar';
+  const headerAlign = layout.headerAlign ?? 'center';
+  const showSearch = layout.showSearch ?? true;
+  const showSort = layout.showSort ?? true;
   const filterCount = showFilters ? activeFilterCount(searchParams) : 0;
   const filterChips = showFilters ? activeFilterChips(searchParams) : [];
   const isCatalogEmpty = !isLoading
@@ -143,9 +148,27 @@ export default function ShopPageClient({
     && searchResults.totalResults === 0
     && !query.trim()
     && filterCount === 0;
-  const showFilterChrome = showFilters && !isCatalogEmpty;
+  const showSidebarFilters = showFilters && filterStyle === 'sidebar' && !isCatalogEmpty;
+  const showPillFilters = showFilters && filterStyle === 'pills' && !isCatalogEmpty;
+  const availableCategories = searchResults.filterOptions?.categories ?? [];
+  const activeCategories = (searchParams.get('categories') || '')
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter(Boolean);
   const quietCatalog = (searchResults.totalResults ?? 0) > 0
     && (searchResults.totalResults ?? 0) <= QUIET_SHOP_CATALOG_LIMIT;
+
+  const handleSelectCategoryPill = (category: string | null) => {
+    const params = new URLSearchParams(searchParams.toString());
+    if (!category) {
+      params.delete('categories');
+    } else {
+      params.set('categories', category);
+    }
+    params.delete('page');
+    const next = params.toString();
+    router.push(next ? `/shop?${next}` : '/shop');
+  };
 
   const handleRemoveFilterChip = (chipId: string) => {
     const next = removeFilterChip(searchParams, chipId);
@@ -153,21 +176,64 @@ export default function ShopPageClient({
   };
 
   return (
-    <div className="min-h-screen bg-surface-muted">
-      <section className="relative group bg-surface shadow-sm">
+    <div className="min-h-screen bg-surface text-ink">
+      <section className={`relative group bg-surface ${showPillFilters && !showSearch ? '' : 'border-b border-theme-border'}`}>
         <CmsEditAnchor targetKey="shop:listing" />
-        <div className={`max-w-7xl mx-auto px-6 ${heroPadding}`}>
-          <div className={`text-center ${isCatalogEmpty ? '' : 'mb-6'}`}>
-            <h1 className="text-3xl md:text-4xl font-bold text-gray-900 mb-3">{pageContent.title}</h1>
+        <div className={`max-w-7xl mx-auto page-x ${heroPadding}`}>
+          <div className={`${headerAlign === 'left' ? 'text-left' : 'text-center'} ${isCatalogEmpty || (!showSearch && !showPillFilters) ? '' : 'mb-6'}`}>
+            <h1 className="text-3xl md:text-5xl font-bold text-heading mb-3">{pageContent.title}</h1>
             {pageContent.subtitle && (
-              <p className="text-base md:text-lg text-gray-600 max-w-2xl mx-auto">
+              <p className={`text-base md:text-lg text-ink-muted max-w-2xl ${headerAlign === 'left' ? '' : 'mx-auto'}`}>
                 {pageContent.subtitle}
               </p>
             )}
           </div>
 
-          {!isCatalogEmpty && (
-            <div className="max-w-2xl mx-auto">
+          {showPillFilters && availableCategories.length > 0 && (
+            <nav
+              aria-label="Shop categories"
+              className={`flex flex-wrap items-center gap-2.5 ${headerAlign === 'left' ? 'justify-start' : 'justify-center'} ${showSearch ? 'mb-5' : ''}`}
+            >
+              <button
+                type="button"
+                onClick={() => handleSelectCategoryPill(null)}
+                aria-pressed={activeCategories.length === 0}
+                className={`rounded-button px-4 py-2 text-sm font-medium transition-all ${
+                  activeCategories.length === 0
+                    ? 'bg-primary text-primary-ink border border-primary shadow-sm'
+                    : 'border border-ink/35 bg-transparent text-ink hover:border-primary hover:text-primary'
+                }`}
+              >
+                All
+              </button>
+              {availableCategories.map((category) => {
+                const isSelected = activeCategories.includes(category);
+                const label = category
+                  .split(/[-_\s]+/)
+                  .filter(Boolean)
+                  .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+                  .join(' ');
+                return (
+                  <button
+                    key={category}
+                    type="button"
+                    onClick={() => handleSelectCategoryPill(isSelected ? null : category)}
+                    aria-pressed={isSelected}
+                    className={`rounded-button px-4 py-2 text-sm font-medium transition-all ${
+                      isSelected
+                        ? 'bg-primary text-primary-ink border border-primary shadow-sm'
+                        : 'border border-ink/35 bg-transparent text-ink hover:border-primary hover:text-primary'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </nav>
+          )}
+
+          {!isCatalogEmpty && showSearch && (
+            <div className={`max-w-2xl ${headerAlign === 'left' ? '' : 'mx-auto'}`}>
               <SearchBar
                 className="w-full"
                 placeholder={pageContent.searchPlaceholder}
@@ -178,25 +244,25 @@ export default function ShopPageClient({
         </div>
       </section>
 
-      {showFilterChrome && (
-        <div className="sticky top-16 z-30 border-b border-gray-200 bg-surface-muted/95 backdrop-blur lg:hidden">
+      {showSidebarFilters && (
+        <div className="sticky top-16 z-30 border-b border-theme-border bg-surface/95 backdrop-blur lg:hidden">
           <div className="max-w-7xl mx-auto page-x py-2">
             <button
               type="button"
               onClick={() => setMobileFiltersOpen(true)}
-              className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border border-gray-300 bg-surface px-3 text-sm font-medium text-gray-900"
+              className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-button border border-theme-border bg-surface-elevated px-3 text-sm font-medium text-ink"
               aria-expanded={mobileFiltersOpen}
               aria-controls="shop-filters-panel"
             >
               <AdjustmentsHorizontalIcon className="h-4 w-4" />
               Filters & sort
               {filterCount > 0 && (
-                <span className="inline-flex min-w-[1.25rem] items-center justify-center rounded-full bg-primary px-1.5 py-0.5 text-xs font-semibold text-white">
+                <span className="inline-flex min-w-[1.25rem] items-center justify-center rounded-full bg-primary px-1.5 py-0.5 text-xs font-semibold text-primary-ink">
                   {filterCount}
                 </span>
               )}
               {currentSort !== 'relevance' && (
-                <span className="truncate text-xs font-normal text-gray-500">
+                <span className="truncate text-xs font-normal text-ink-subtle">
                   · {SORT_OPTIONS.find((option) => option.value === currentSort)?.label}
                 </span>
               )}
@@ -205,15 +271,15 @@ export default function ShopPageClient({
         </div>
       )}
 
-      {showFilters && filterChips.length > 0 && (
-        <div className="lg:hidden border-b border-gray-200 bg-surface">
+      {showSidebarFilters && filterChips.length > 0 && (
+        <div className="lg:hidden border-b border-theme-border bg-surface">
           <div className="max-w-7xl mx-auto page-x py-2 flex flex-wrap gap-2">
             {filterChips.map((chip) => (
               <button
                 key={chip.id}
                 type="button"
                 onClick={() => handleRemoveFilterChip(chip.id)}
-                className="tap-target-inline rounded-full border border-gray-300 bg-surface-muted text-xs font-medium text-gray-800"
+                className="tap-target-inline rounded-full border border-theme-border bg-surface-muted text-xs font-medium text-ink"
                 aria-label={`Remove ${chip.label} filter`}
               >
                 {chip.label}
@@ -224,9 +290,9 @@ export default function ShopPageClient({
         </div>
       )}
 
-      <div className="max-w-7xl mx-auto page-x py-8">
-        <div className={`flex flex-col gap-8 ${showFilterChrome ? 'lg:flex-row' : ''}`}>
-          {showFilterChrome && (
+      <div className="max-w-7xl mx-auto page-x py-8 md:py-10">
+        <div className={`flex flex-col gap-8 ${showSidebarFilters ? 'lg:flex-row' : ''}`}>
+          {showSidebarFilters && (
             <aside className="lg:w-64 flex-shrink-0">
               <FilterSidebar
                 categories={searchResults.filterOptions?.categories}
@@ -246,30 +312,32 @@ export default function ShopPageClient({
 
           <div className="flex-1">
             {!isCatalogEmpty && (
-              <div className="hidden lg:flex lg:items-center lg:justify-between mb-8">
-                <div className="mb-4 sm:mb-0">
-                  <p className="text-gray-600 text-sm">
+              <div className={`${showSidebarFilters ? 'hidden lg:flex' : 'flex flex-wrap gap-3'} items-center justify-between mb-6`}>
+                <div>
+                  <p className="text-ink-muted text-sm">
                     {query
                       ? `${searchResults.totalResults} ${searchResults.totalResults === 1 ? 'result' : 'results'} for "${query}"`
                       : `${searchResults.totalResults} ${searchResults.totalResults === 1 ? 'artwork' : 'artworks'}`}
                   </p>
                 </div>
 
-                <div className="flex items-center space-x-2">
-                  <label htmlFor="sort" className="text-sm text-gray-700">Sort by:</label>
-                  <select
-                    id="sort"
-                    value={currentSort}
-                    onChange={(e) => handleSortChange(e.target.value as SortOption)}
-                    className="border border-gray-300 rounded-input px-3 py-2 text-sm focus:ring-2 focus:ring-primary focus:border-transparent"
-                  >
-                    {SORT_OPTIONS.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                {showSort && (
+                  <div className="flex items-center space-x-2">
+                    <label htmlFor="sort" className="text-sm text-ink-muted">Sort by:</label>
+                    <select
+                      id="sort"
+                      value={currentSort}
+                      onChange={(e) => handleSortChange(e.target.value as SortOption)}
+                      className="border border-theme-border bg-surface-elevated text-ink rounded-input px-3 py-2 text-sm focus:ring-2 focus:ring-primary focus:border-transparent"
+                    >
+                      {SORT_OPTIONS.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
               </div>
             )}
 
@@ -277,11 +345,11 @@ export default function ShopPageClient({
               <div className={productGridClass}>
                 {[1, 2, 3, 4, 5, 6].map((i) => (
                   <div key={i} className="animate-pulse">
-                    <div className="bg-gray-200 aspect-square rounded-lg mb-4"></div>
+                    <div className="bg-surface-sunken aspect-square rounded-card mb-4"></div>
                     <div className="space-y-2">
-                      <div className="h-4 bg-gray-200 rounded w-3/4"></div>
-                      <div className="h-3 bg-gray-200 rounded w-1/2"></div>
-                      <div className="h-4 bg-gray-200 rounded w-1/4"></div>
+                      <div className="h-4 bg-surface-sunken rounded w-3/4"></div>
+                      <div className="h-3 bg-surface-sunken rounded w-1/2"></div>
+                      <div className="h-4 bg-surface-sunken rounded w-1/4"></div>
                     </div>
                   </div>
                 ))}
@@ -295,8 +363,8 @@ export default function ShopPageClient({
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.728-.833-2.498 0L4.316 16.5c-.77.833.192 2.5 1.732 2.5z" />
                   </svg>
                 </div>
-                <h3 className="text-lg font-medium text-gray-900 mb-2">Error Loading Products</h3>
-                <p className="text-gray-600 mb-4">{error}</p>
+                <h3 className="text-lg font-medium text-heading mb-2">Error Loading Products</h3>
+                <p className="text-ink-muted mb-4">{error}</p>
                 <button
                   onClick={() => window.location.reload()}
                   className="btn-primary px-4 py-2"
@@ -320,13 +388,14 @@ export default function ShopPageClient({
                             : undefined
                         }
                         priority={index < 3}
+                        layout={layout}
                       />
                     ))}
                   </div>
                 ) : isCatalogEmpty ? (
                   <div className="mx-auto max-w-lg py-16 text-center">
-                    <h2 className="text-xl font-semibold text-gray-900 mb-2">The shop is being prepared</h2>
-                    <p className="text-gray-600 mb-6">
+                    <h2 className="text-xl font-semibold text-heading mb-2">The shop is being prepared</h2>
+                    <p className="text-ink-muted mb-6">
                       New original works and prints will be available here soon.
                     </p>
                     <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
@@ -340,13 +409,13 @@ export default function ShopPageClient({
                   </div>
                 ) : (
                   <div className="text-center py-16">
-                    <div className="text-gray-400 mb-4">
+                    <div className="text-ink-subtle mb-4">
                       <svg className="mx-auto h-12 w-12" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
                       </svg>
                     </div>
-                    <h3 className="text-lg font-medium text-gray-900 mb-2">No artworks found</h3>
-                    <p className="text-gray-600 mb-5">
+                    <h3 className="text-lg font-medium text-heading mb-2">No artworks found</h3>
+                    <p className="text-ink-muted mb-5">
                       {query ? `No results for "${query}". Try adjusting your search or filters.` : 'No artworks match your current filters.'}
                     </p>
                     <Link
@@ -357,13 +426,13 @@ export default function ShopPageClient({
                     </Link>
                     {searchResults.suggestions && searchResults.suggestions.length > 0 && (
                       <div className="mt-5">
-                        <p className="text-sm text-gray-600 mb-2">Did you mean:</p>
+                        <p className="text-sm text-ink-muted mb-2">Did you mean:</p>
                         <div className="flex flex-wrap justify-center gap-2">
                           {searchResults.suggestions.map((suggestion, index) => (
                             <Link
                               key={index}
                               href={`/shop?q=${encodeURIComponent(suggestion)}`}
-                              className="text-gray-900 hover:text-gray-700 text-sm underline"
+                              className="text-heading hover:opacity-80 text-sm underline"
                             >
                               {suggestion}
                             </Link>
@@ -408,27 +477,27 @@ export default function ShopPageClient({
       </div>
 
       {pageContent.showPurchaseInfo && (
-        <section className="relative group bg-surface section-space-tight border-t border-gray-200">
+        <section className="relative group bg-surface-muted section-space-tight border-t border-theme-border">
           <CmsEditAnchor targetKey="shop:purchase" />
           <div className="max-w-4xl mx-auto page-x text-center">
-            <h2 className="text-2xl md:text-3xl font-bold text-gray-900 mb-4 md:mb-8">{purchaseInfo.title}</h2>
+            <h2 className="text-2xl md:text-3xl font-bold text-heading mb-4 md:mb-8">{purchaseInfo.title}</h2>
 
             <div className="hidden md:grid md:grid-cols-3 md:gap-8 text-left md:text-center">
               {(purchaseInfo.authenticityTitle.trim() || purchaseInfo.authenticityText.trim()) && (
                 <div>
-                  <h3 className="text-lg font-semibold text-gray-900 mb-2">{purchaseInfo.authenticityTitle}</h3>
-                  <p className="text-gray-600">{purchaseInfo.authenticityText}</p>
+                  <h3 className="text-lg font-semibold text-heading mb-2">{purchaseInfo.authenticityTitle}</h3>
+                  <p className="text-ink-muted">{purchaseInfo.authenticityText}</p>
                 </div>
               )}
               {(purchaseInfo.shippingTitle.trim() || purchaseInfo.shippingText.trim()) && (
                 <div>
-                  <h3 className="text-lg font-semibold text-gray-900 mb-2">{purchaseInfo.shippingTitle}</h3>
-                  <p className="text-gray-600">{purchaseInfo.shippingText}</p>
+                  <h3 className="text-lg font-semibold text-heading mb-2">{purchaseInfo.shippingTitle}</h3>
+                  <p className="text-ink-muted">{purchaseInfo.shippingText}</p>
                 </div>
               )}
               {(purchaseInfo.commissionsTitle.trim() || purchaseInfo.commissionsText.trim() || commissionStatus !== 'open') && (
                 <div>
-                  <h3 className="text-lg font-semibold text-gray-900 mb-2 flex items-center justify-center gap-2">
+                  <h3 className="text-lg font-semibold text-heading mb-2 flex items-center justify-center gap-2">
                     <span>{purchaseInfo.commissionsTitle || 'Commissions'}</span>
                     <span
                       className={`rounded-full px-2 py-0.5 text-xs font-medium ${
@@ -436,7 +505,7 @@ export default function ShopPageClient({
                           ? 'bg-emerald-50 text-emerald-700'
                           : commissionStatus === 'waitlist'
                             ? 'bg-amber-50 text-amber-800'
-                            : 'bg-gray-100 text-gray-600'
+                            : 'bg-surface-sunken text-ink-muted'
                       }`}
                     >
                       {commissionStatus === 'open'
@@ -446,7 +515,7 @@ export default function ShopPageClient({
                           : 'Closed'}
                     </span>
                   </h3>
-                  <p className="text-gray-600">
+                  <p className="text-ink-muted">
                     {commissionStatus === 'closed'
                       ? (commissionNote || 'Custom commissions are currently closed.')
                       : commissionStatus === 'waitlist'
@@ -464,27 +533,27 @@ export default function ShopPageClient({
 
             <div className="md:hidden space-y-2 text-left">
               {(purchaseInfo.authenticityTitle.trim() || purchaseInfo.authenticityText.trim()) && (
-                <details className="rounded-lg border border-gray-200 bg-surface-muted px-4 py-3">
-                  <summary className="tap-target-inline cursor-pointer list-none font-semibold text-gray-900 [&::-webkit-details-marker]:hidden">
+                <details className="rounded-card border border-theme-border bg-surface-elevated px-4 py-3">
+                  <summary className="tap-target-inline cursor-pointer list-none font-semibold text-heading [&::-webkit-details-marker]:hidden">
                     {purchaseInfo.authenticityTitle || 'Authenticity'}
                   </summary>
-                  <p className="mt-2 text-sm text-gray-600">{purchaseInfo.authenticityText}</p>
+                  <p className="mt-2 text-sm text-ink-muted">{purchaseInfo.authenticityText}</p>
                 </details>
               )}
               {(purchaseInfo.shippingTitle.trim() || purchaseInfo.shippingText.trim()) && (
-                <details className="rounded-lg border border-gray-200 bg-surface-muted px-4 py-3">
-                  <summary className="tap-target-inline cursor-pointer list-none font-semibold text-gray-900 [&::-webkit-details-marker]:hidden">
+                <details className="rounded-card border border-theme-border bg-surface-elevated px-4 py-3">
+                  <summary className="tap-target-inline cursor-pointer list-none font-semibold text-heading [&::-webkit-details-marker]:hidden">
                     {purchaseInfo.shippingTitle || 'Shipping'}
                   </summary>
-                  <p className="mt-2 text-sm text-gray-600">{purchaseInfo.shippingText}</p>
+                  <p className="mt-2 text-sm text-ink-muted">{purchaseInfo.shippingText}</p>
                 </details>
               )}
               {(purchaseInfo.commissionsTitle.trim() || purchaseInfo.commissionsText.trim() || commissionStatus !== 'open') && (
-                <details className="rounded-lg border border-gray-200 bg-surface-muted px-4 py-3">
-                  <summary className="tap-target-inline cursor-pointer list-none font-semibold text-gray-900 [&::-webkit-details-marker]:hidden">
+                <details className="rounded-card border border-theme-border bg-surface-elevated px-4 py-3">
+                  <summary className="tap-target-inline cursor-pointer list-none font-semibold text-heading [&::-webkit-details-marker]:hidden">
                     {purchaseInfo.commissionsTitle || 'Commissions'} ({commissionStatus === 'open' ? 'Open' : commissionStatus === 'waitlist' ? 'Waitlist' : 'Closed'})
                   </summary>
-                  <p className="mt-2 text-sm text-gray-600">
+                  <p className="mt-2 text-sm text-ink-muted">
                     {commissionStatus === 'closed'
                       ? (commissionNote || 'Custom commissions are currently closed.')
                       : commissionStatus === 'waitlist'
@@ -558,7 +627,7 @@ function Pagination({ currentPage, totalResults, resultsPerPage, searchParams }:
       {currentPage > 1 && (
         <Link
           href={createPageUrl(currentPage - 1)}
-          className="px-3 py-2 text-sm font-medium text-gray-500 bg-surface border border-gray-300 rounded-md hover:bg-gray-50"
+          className="px-3 py-2 text-sm font-medium text-ink-muted bg-surface-elevated border border-theme-border rounded-button hover:border-primary hover:text-ink transition-colors"
         >
           Previous
         </Link>
@@ -567,14 +636,14 @@ function Pagination({ currentPage, totalResults, resultsPerPage, searchParams }:
       {pages.map((page, index) => (
         <span key={index}>
           {page === -1 || page === -2 ? (
-            <span className="px-3 py-2 text-sm font-medium text-gray-400">...</span>
+            <span className="px-3 py-2 text-sm font-medium text-ink-subtle">...</span>
           ) : (
             <Link
               href={createPageUrl(page)}
-              className={`px-3 py-2 text-sm font-medium rounded-md ${
+              className={`px-3 py-2 text-sm font-medium rounded-button transition-colors ${
                 page === currentPage
-                  ? 'bg-primary text-white'
-                  : 'text-gray-500 bg-surface border border-gray-300 hover:bg-gray-50'
+                  ? 'bg-primary text-primary-ink'
+                  : 'text-ink-muted bg-surface-elevated border border-theme-border hover:border-primary hover:text-ink'
               }`}
             >
               {page}
@@ -586,7 +655,7 @@ function Pagination({ currentPage, totalResults, resultsPerPage, searchParams }:
       {currentPage < totalPages && (
         <Link
           href={createPageUrl(currentPage + 1)}
-          className="px-3 py-2 text-sm font-medium text-gray-500 bg-surface border border-gray-300 rounded-md hover:bg-gray-50"
+          className="px-3 py-2 text-sm font-medium text-ink-muted bg-surface-elevated border border-theme-border rounded-button hover:border-primary hover:text-ink transition-colors"
         >
           Next
         </Link>

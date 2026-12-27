@@ -42,17 +42,17 @@ export async function generateMetadata(): Promise<Metadata> {
 
 function BlogPostSkeleton() {
   return (
-    <article className="border-b border-gray-200 pb-8 animate-pulse">
+    <article className="border-b border-theme-border pb-8 animate-pulse">
       <div className="mb-4">
-        <div className="h-8 bg-gray-200 rounded w-3/4"></div>
+        <div className="h-8 bg-surface-sunken rounded w-3/4"></div>
       </div>
-      <div className="text-sm text-gray-500 mb-3 flex items-center gap-4">
-        <div className="h-4 bg-gray-200 rounded w-24"></div>
-        <div className="h-4 bg-gray-200 rounded w-20"></div>
+      <div className="text-sm text-ink-subtle mb-3 flex items-center gap-4">
+        <div className="h-4 bg-surface-sunken rounded w-24"></div>
+        <div className="h-4 bg-surface-sunken rounded w-20"></div>
       </div>
       <div className="space-y-2 mb-4">
-        <div className="h-4 bg-gray-200 rounded w-full"></div>
-        <div className="h-4 bg-gray-200 rounded w-4/5"></div>
+        <div className="h-4 bg-surface-sunken rounded w-full"></div>
+        <div className="h-4 bg-surface-sunken rounded w-4/5"></div>
       </div>
     </article>
   );
@@ -109,14 +109,14 @@ async function UpdatesFeed({
     const filteredEmpty = source.length > 0 && kind !== 'all';
     return (
       <div className="py-12 text-center">
-        <p className="text-lg text-gray-700">
+        <p className="text-lg text-ink">
           {filteredEmpty
             ? 'No updates in this filter yet.'
             : view === 'collectors'
               ? 'No collector updates are shared with this account yet.'
               : 'No studio updates yet.'}
         </p>
-        <p className="mt-2 text-sm text-gray-500">
+        <p className="mt-2 text-sm text-ink-muted">
           {filteredEmpty
             ? 'Switch back to all updates to see everything currently published.'
             : view === 'collectors'
@@ -161,13 +161,13 @@ export default async function BlogPage({ searchParams }: { searchParams: Promise
   const kind = kindRaw === 'article' || kindRaw === 'short' ? kindRaw : 'all';
 
   return (
-    <div className="min-h-screen bg-surface-muted">
-      <section className="relative group bg-surface shadow-sm">
+    <div className="min-h-screen bg-surface text-ink">
+      <section className="relative group bg-surface border-b border-theme-border">
         <CmsEditAnchor targetKey="blog:listing" />
         <div className={`max-w-7xl mx-auto px-6 ${heroPadding}`}>
           <div className="text-center mb-8">
-            <h1 className="text-4xl font-bold text-gray-900 mb-4">{blog.title}</h1>
-            <p className="text-lg text-gray-600 max-w-2xl mx-auto mb-8">
+            <h1 className="text-4xl font-bold text-heading mb-4">{blog.title}</h1>
+            <p className="text-lg text-ink-muted max-w-2xl mx-auto mb-8">
               {blog.subtitle}
             </p>
 
@@ -185,13 +185,13 @@ export default async function BlogPage({ searchParams }: { searchParams: Promise
               <>
               <Link
                 href="/rss.xml"
-                className="inline-flex items-center px-4 py-2 border border-gray-300 text-gray-700 rounded-md hover:bg-gray-50 transition-colors"
+                className="inline-flex items-center px-4 py-2 border border-theme-border text-ink rounded-button hover:bg-surface-muted transition-colors"
               >
                 RSS Feed
               </Link>
               <Link
                 href="/atom.xml"
-                className="inline-flex items-center px-4 py-2 border border-gray-300 text-gray-700 rounded-md hover:bg-gray-50 transition-colors"
+                className="inline-flex items-center px-4 py-2 border border-theme-border text-ink rounded-button hover:bg-surface-muted transition-colors"
               >
                 Atom Feed
               </Link>
@@ -206,16 +206,16 @@ export default async function BlogPage({ searchParams }: { searchParams: Promise
       <div className={`${blog.feedLayout === 'grid' ? 'max-w-6xl' : 'max-w-4xl'} mx-auto px-6 py-12`}>
         <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           {blog.showPrivateSection && (
-            <div className="inline-flex rounded-lg border border-gray-200 bg-surface p-1">
+            <div className="inline-flex rounded-button border border-theme-border bg-surface-elevated p-1">
               <Link
                 href={updatesHref({ view: 'public', kind })}
-                className={`rounded-md px-3 py-1.5 text-sm font-medium ${view === 'public' ? 'bg-primary text-white' : 'text-gray-600 hover:text-gray-900'}`}
+                className={`rounded-button px-3 py-1.5 text-sm font-medium ${view === 'public' ? 'bg-primary text-primary-ink' : 'text-ink-muted hover:text-ink'}`}
               >
                 {blog.publicTabLabel}
               </Link>
               <Link
                 href={updatesHref({ view: 'collectors', kind })}
-                className={`rounded-md px-3 py-1.5 text-sm font-medium ${view === 'collectors' ? 'bg-primary text-white' : 'text-gray-600 hover:text-gray-900'}`}
+                className={`rounded-button px-3 py-1.5 text-sm font-medium ${view === 'collectors' ? 'bg-primary text-primary-ink' : 'text-ink-muted hover:text-ink'}`}
               >
                 {blog.privateSectionTitle}
               </Link>
@@ -231,7 +231,7 @@ export default async function BlogPage({ searchParams }: { searchParams: Promise
                 <Link
                   key={filter.value}
                   href={updatesHref({ view, kind: filter.value })}
-                  className={`rounded-full px-3 py-1 text-sm ${kind === filter.value ? 'bg-primary text-white' : 'bg-surface text-gray-600 ring-1 ring-gray-200 hover:text-gray-900'}`}
+                  className={`rounded-button px-3 py-1 text-sm ${kind === filter.value ? 'bg-primary text-primary-ink' : 'bg-surface-elevated text-ink-muted ring-1 ring-theme-border hover:text-ink'}`}
                 >
                   {filter.label}
                 </Link>

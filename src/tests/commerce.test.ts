@@ -73,19 +73,38 @@ import {
   DEFAULT_SITE_IDENTITY,
   DEFAULT_SITE_THEME,
   DEFAULT_THEME_PRIMARY_HOVER,
+  HOME_SECTION_KEYS,
   PAGE_TONES,
   QUIET_SHOP_CATALOG_LIMIT,
   SITE_CONTENT_DEFAULTS,
   SITE_LOOKBOOKS,
   THEME_PALETTES,
+  CUSTOM_BLOCK_TYPE_VALUES,
   applySiteLookbook,
+  buildSketchbookSpreads,
+  createBlankCustomPage,
+  createCustomPageBlock,
+  customNavKey,
+  customPagesSchema,
   detectSiteLookbook,
   ensureContrast,
+  footerNavItems,
+  homePageSchema,
+  isReservedCustomPageSlug,
+  isValidCustomPageSlug,
   mergePortfolioCategoriesFromTags,
+  normalizeHomeSectionOrder,
   normalizePortfolioCategoryKey,
   portfolioPageSchema,
+  publishableSketchbooks,
+  resolveHomeSectionRenderPlan,
   resolvePortfolioFilterCategories,
+  shopPageSchema,
+  slugifyCustomPageSlug,
+  syncNavigationWithCustomPages,
+  visibleNavItems,
   siteIdentitySchema,
+  slugifySketchbookTitle,
   suggestBrandColorsFromSwatches,
   themeContrastIssues,
   themeCssVariables,
@@ -740,6 +759,34 @@ describe('site theme utilities', () => {
     expect(vars['--font-heading']).toContain('--font-fraunces');
     expect(vars['--font-site']).toContain('--font-inter');
     expect(themeCssVariables({ ...DEFAULT_SITE_THEME, cardStyle: 'gallery' })['--radius-input']).toBe('0px');
+    expect(themeCssVariables({ ...DEFAULT_SITE_THEME, cardStyle: 'playful' })['--radius-card']).toBe('1.5rem');
+  });
+
+  it.each([
+    { label: 'pastel pink canvas', pageTone: 'custom' as const, canvasColor: '#ffa6d7', expectedInk: '#171717', headerColor: '#e2c832', expectedHeaderInk: '#111827', footerColor: '#a4c3e4', expectedFooterInk: '#111827' },
+    { label: 'dark gallery canvas', pageTone: 'ink' as const, canvasColor: '#141312', expectedInk: '#f7f5f2', headerColor: '#141312', expectedHeaderInk: '#ffffff', footerColor: '#0f172a', expectedFooterInk: '#ffffff' },
+  ])('derives accessible ink and surface tokens on $label', ({ pageTone, canvasColor, expectedInk, headerColor, expectedHeaderInk, footerColor, expectedFooterInk }) => {
+    const vars = themeCssVariables({
+      ...DEFAULT_SITE_THEME,
+      pageTone,
+      canvasColor,
+      headingFont: 'playfair',
+      bodyFont: 'dm-sans',
+      headingColorMode: 'accent',
+      headerTone: 'custom',
+      headerColor,
+      footerTone: 'custom',
+      footerColor,
+    });
+    expect(vars['--surface-page']).toBe(canvasColor);
+    expect(vars['--color-ink']).toBe(expectedInk);
+    expect(vars['--header-bg']).toBe(headerColor);
+    expect(vars['--header-ink']).toBe(expectedHeaderInk);
+    expect(vars['--footer-bg']).toBe(footerColor);
+    expect(vars['--footer-ink']).toBe(expectedFooterInk);
+    expect(vars['--font-heading']).toContain('--font-playfair');
+    expect(vars['--font-site']).toContain('--font-dm-sans');
+    expect(vars['--color-heading']).toBe(DEFAULT_SITE_THEME.accentColor);
   });
 
   it('reads identities saved before page tone, logo, and the retired "modern" preset', () => {
@@ -750,7 +797,166 @@ describe('site theme utilities', () => {
       theme: { primaryColor: '#111827', accentColor: '#374151', fontPreset: 'modern', cardStyle: 'studio', spacingDensity: 'comfortable' },
     });
     expect(identity.logoImage).toBe('');
-    expect(identity.theme).toMatchObject({ fontPreset: 'system', pageTone: 'soft', artworkPalette: { image: '', swatches: [] } });
+    expect(identity.theme).toMatchObject({
+      fontPreset: 'system',
+      pageTone: 'soft',
+      textColor: '',
+      headerTextColor: '',
+      footerTextColor: '',
+      headingScale: 'standard',
+      navStyle: 'normal',
+      imageShape: 'theme',
+      photoFrame: 'none',
+      buttonStyle: 'solid',
+      headerLayout: 'split',
+      stickyHeader: true,
+      footerLayout: 'columns',
+      artworkPalette: { image: '', swatches: [] },
+    });
+  });
+
+  it('honors custom text/header/footer inks, headingScale, and flags unreadable custom inks', () => {
+    const sidStudioTheme = {
+      ...DEFAULT_SITE_THEME,
+      pageTone: 'custom' as const,
+      canvasColor: '#ffb6de',
+      primaryColor: '#c80054',
+      accentColor: '#9e0044',
+      textColor: '#2d3a24',
+      headerTone: 'custom' as const,
+      headerColor: '#e2c832',
+      headerTextColor: '#2f4528',
+      footerTone: 'custom' as const,
+      footerColor: '#a4c3e4',
+      footerTextColor: '#243b29',
+      headingScale: 'display' as const,
+    };
+    const vars = themeCssVariables(sidStudioTheme);
+    expect(vars['--color-ink']).toBe('#2d3a24');
+    expect(vars['--header-ink']).toBe('#2f4528');
+    expect(vars['--footer-ink']).toBe('#243b29');
+    expect(vars['--heading-scale']).toBe('1.18');
+    expect(themeContrastIssues(sidStudioTheme)).toEqual([]);
+
+    const unreadableCustomInks = {
+      ...sidStudioTheme,
+      textColor: '#ffd4ec',
+      headerTextColor: '#f5eb9c',
+      footerTextColor: '#cde1f5',
+    };
+    const issues = themeContrastIssues(unreadableCustomInks);
+    expect(issues.map((i) => i.role)).toEqual(['text', 'headerText', 'footerText']);
+    const fixed = withReadableBrandColors(unreadableCustomInks);
+    expect(themeContrastIssues(fixed)).toEqual([]);
+
+    // Bright primary button on dark canvas uses dark button ink automatically and must not false-positive
+    expect(
+      themeContrastIssues({
+        ...DEFAULT_SITE_THEME,
+        pageTone: 'ink',
+        primaryColor: '#f5d842',
+        accentColor: '#f5d842',
+      }),
+    ).toEqual([]);
+  });
+
+  it('supports free hero reordering while remaining backwards-compatible with legacy 4-section orders', () => {
+    expect(HOME_SECTION_KEYS).toContain('hero');
+    expect(normalizeHomeSectionOrder(['about', 'featured', 'newsletter', 'blog'])).toEqual([
+      'hero',
+      'about',
+      'featured',
+      'newsletter',
+      'blog',
+    ]);
+    const legacyPlan = resolveHomeSectionRenderPlan({
+      ...DEFAULT_HOME_PAGE,
+      layoutTemplate: 'gallery-first',
+      sectionOrder: ['featured', 'about', 'blog', 'newsletter'],
+    });
+    expect(legacyPlan).toEqual({
+      beforeHero: ['featured'],
+      afterHero: ['about', 'blog', 'newsletter'],
+    });
+
+    const explicitPlan = resolveHomeSectionRenderPlan({
+      ...DEFAULT_HOME_PAGE,
+      sectionOrder: ['featured', 'about', 'hero', 'newsletter', 'blog'],
+    });
+    expect(explicitPlan).toEqual({
+      beforeHero: ['featured', 'about'],
+      afterHero: ['newsletter', 'blog'],
+    });
+  });
+
+  it('parses full expressive customization settings across identity, home, and shop schemas', () => {
+    const identity = siteIdentitySchema.parse({
+      ...DEFAULT_SITE_IDENTITY,
+      announcement: { ...DEFAULT_SITE_IDENTITY.announcement, enabled: true, size: 'display', style: 'static', placement: 'below-header', tone: 'custom', customColor: '#d13327', textColor: '#e2c832' },
+      footerBanner: { ...DEFAULT_SITE_IDENTITY.footerBanner, enabled: true, text: 'The Painted Farmers Market', style: 'marquee', size: 'display', tone: 'custom', customColor: '#a4c3e4', textColor: '#3a5b42' },
+      footer: { ...DEFAULT_SITE_IDENTITY.footer, showContactDetails: true, quickContact: { show: true, heading: "Let's chat!", buttonLabel: 'Send' } },
+      theme: {
+        ...DEFAULT_SITE_THEME,
+        primaryColor: '#ff0067',
+        pageTone: 'custom',
+        canvasColor: '#ffa6d7',
+        textColor: '#ffffff',
+        headingWeight: 'regular',
+        cardTitleFont: 'body',
+        headerLayout: 'balanced',
+        stickyHeader: false,
+        footerLayout: 'centered',
+        imageShape: 'arch',
+        photoFrame: 'matte',
+        buttonStyle: 'offset',
+        headingStyle: 'lowercase',
+        navStyle: 'uppercase',
+        sectionEdge: 'scallop',
+        sectionEdgePlacement: 'header',
+      },
+    });
+    expect(identity.announcement.size).toBe('display');
+    expect(identity.announcement.textColor).toBe('#e2c832');
+    expect(identity.footerBanner.enabled).toBe(true);
+    expect(identity.footerBanner.textColor).toBe('#3a5b42');
+    expect(identity.footer.quickContact.show).toBe(true);
+    expect(identity.theme.headerLayout).toBe('balanced');
+    expect(identity.theme.imageShape).toBe('arch');
+    expect(identity.theme.buttonStyle).toBe('offset');
+    expect(identity.theme.headingWeight).toBe('regular');
+    expect(identity.theme.cardTitleFont).toBe('body');
+    expect(identity.theme.sectionEdgePlacement).toBe('header');
+
+    const expressiveVars = themeCssVariables(identity.theme);
+    expect(expressiveVars['--color-primary-ink']).toBe('#ffffff');
+    expect(expressiveVars['--heading-weight']).toBe('400');
+    expect(expressiveVars['--font-card-title']).toBe(expressiveVars['--font-site']);
+    expect(expressiveVars['--color-ink']).toBe('#ffffff');
+    // Custom white text on pastel pink stays soft white instead of inverting to black,
+    // and elevated surfaces (drawers/modals) shift away from white so text stays legible.
+    expect(expressiveVars['--color-ink-muted']).not.toBe('#171717');
+    expect(expressiveVars['--surface-elevated']).not.toBe('#ffffff');
+    expect(expressiveVars['--input-bg']).toBe('#ffffff');
+    expect(expressiveVars['--input-ink']).toBe('#111827');
+
+    const home = homePageSchema.parse({
+      ...DEFAULT_HOME_PAGE,
+      hero: { ...DEFAULT_HOME_PAGE.hero, surface: 'photo-strip', align: 'left', showSection: true, titleLine1: '' },
+      featured: { ...DEFAULT_HOME_PAGE.featured, source: 'shop' },
+    });
+    expect(home.hero.surface).toBe('photo-strip');
+    expect(home.hero.titleLine1).toBe('');
+    expect(home.featured.source).toBe('shop');
+
+    const shop = shopPageSchema.parse({
+      ...DEFAULT_SHOP_PAGE,
+      layout: { ...DEFAULT_SHOP_PAGE.layout, thumbAspect: 'natural', showSort: false, addToCartStyle: 'hover', showSoldBadge: true, showStockBadge: false },
+    });
+    expect(shop.layout.thumbAspect).toBe('natural');
+    expect(shop.layout.showSort).toBe(false);
+    expect(shop.layout.addToCartStyle).toBe('hover');
+    expect(shop.layout.showSoldBadge).toBe(true);
+    expect(shop.layout.showStockBadge).toBe(false);
   });
 
   it.each(SITE_LOOKBOOKS.map((look) => [look.id] as const))('look %s is readable and keeps the saved artwork palette', (id) => {
@@ -856,6 +1062,67 @@ describe('site theme utilities', () => {
     });
     expect(portfolio.subtitle).toBe('');
     expect(portfolio.layout.includeUnlistedCategories).toBe(false);
+    expect(portfolio.sketchbooks.placement).toBe('top');
+    expect(portfolio.sketchbooks.display).toBe('shelf');
+    expect(portfolio.sketchbooks.items).toEqual([]);
+  });
+
+  it('builds sketchbook spreads cleanly across single-page, spread, mobile, and odd-page layouts', () => {
+    expect(slugifySketchbookTitle('USA, Istanbul, Budapest, Vienna')).toBe('usa-istanbul-budapest-vienna');
+    expect(slugifySketchbookTitle('Berlin 2024', ['berlin-2024'])).toBe('berlin-2024-2');
+
+    const baseBook = {
+      id: 'sb-1',
+      slug: 'travel-2024',
+      title: 'Travel 2024',
+      subtitle: 'Sketchbook 2024',
+      description: '',
+      coverImage: '/uploads/cover.jpg',
+      backCoverImage: '/uploads/back.jpg',
+      spineColor: '#1f2937',
+      binding: 'hardcover' as const,
+      pageFormat: 'single' as const,
+      defaultView: 'flipbook' as const,
+      pages: [
+        { image: '/uploads/p1.jpg', caption: 'Page one' },
+        { image: '/uploads/p2.jpg', caption: '' },
+        { image: '/uploads/p3.jpg', caption: 'Page three' },
+        { image: '   ', caption: 'Blank skipped' },
+      ],
+    };
+
+    const desktopSpreads = buildSketchbookSpreads(baseBook, { singlePageViewport: false });
+    expect(desktopSpreads.map((s) => `${s.kind}:${s.label}`)).toEqual([
+      'cover:Cover',
+      'double-spread:1–2 / 3',
+      'double-spread:3 / 3',
+      'back-cover:Back Cover',
+    ]);
+    expect(desktopSpreads[2].kind === 'double-spread' && desktopSpreads[2].right).toBeNull();
+
+    const mobileSpreads = buildSketchbookSpreads(baseBook, { singlePageViewport: true });
+    expect(mobileSpreads.map((s) => `${s.kind}:${s.label}`)).toEqual([
+      'cover:Cover',
+      'single-page:1 / 3',
+      'single-page:2 / 3',
+      'single-page:3 / 3',
+      'back-cover:Back Cover',
+    ]);
+
+    const fullSpreads = buildSketchbookSpreads({ ...baseBook, pageFormat: 'spread', backCoverImage: '' });
+    expect(fullSpreads.map((s) => `${s.kind}:${s.label}`)).toEqual([
+      'cover:Cover',
+      'full-spread:Spread 1 / 3',
+      'full-spread:Spread 2 / 3',
+      'full-spread:Spread 3 / 3',
+    ]);
+
+    expect(
+      publishableSketchbooks([
+        baseBook,
+        { ...baseBook, id: 'sb-empty', slug: 'empty', coverImage: '', pages: [] },
+      ]).map((b) => b.id),
+    ).toEqual(['sb-1']);
   });
 
   it('applyBioNarrativePreset toggles CV sections and clears demo credentials', () => {
@@ -1424,6 +1691,83 @@ describe('Shipping fulfillment helpers', () => {
       phone: params.phone,
       address: params.address,
       shipping: params.shipping,
+    });
+  });
+
+  describe('custom pages & navigation', () => {
+    it.each([
+      ['  Summer Exhibitions! ', 'summer-exhibitions', true, false],
+      ['shop', 'shop', false, true],
+      ['admin', 'admin', false, true],
+      ['shipping-returns', 'shipping-returns', false, true],
+      ['faq', 'faq', true, false],
+      ['commissions-2026', 'commissions-2026', true, false],
+    ])('validates custom page slug %p -> %p', (raw, expectedSlug, expectedValid, expectedReserved) => {
+      const slug = slugifyCustomPageSlug(raw);
+      expect(slug).toBe(expectedSlug);
+      expect(isReservedCustomPageSlug(slug)).toBe(expectedReserved);
+      expect(isValidCustomPageSlug(slug)).toBe(expectedValid);
+    });
+
+    it('normalizes reserved and duplicate slugs and parses all block types', () => {
+      const blocks = CUSTOM_BLOCK_TYPE_VALUES.map((type) => createCustomPageBlock(type));
+      const parsed = customPagesSchema.parse({
+        pages: [
+          { ...createBlankCustomPage([], { title: 'Shop', slug: 'shop' }), id: 'pg-1', blocks },
+          { ...createBlankCustomPage([], { title: 'Exhibitions', slug: 'exhibitions' }), id: 'pg-2' },
+          { ...createBlankCustomPage([], { title: 'Exhibitions Two', slug: 'exhibitions' }), id: 'pg-3' },
+        ],
+      });
+
+      expect(parsed.pages.map((p) => p.slug)).toEqual(['shop-page', 'exhibitions', 'exhibitions-2']);
+      expect(parsed.pages[0].blocks.map((b) => b.type)).toEqual([...CUSTOM_BLOCK_TYPE_VALUES]);
+    });
+
+    it('resolves custom page nav links for published vs draft pages and independent header/footer visibility', () => {
+      const published = {
+        ...createBlankCustomPage([], { title: 'Commissions', slug: 'commissions' }),
+        id: 'pg-pub',
+        status: 'published' as const,
+      };
+      const footerOnly = {
+        ...createBlankCustomPage([published], { title: 'FAQ', slug: 'faq' }),
+        id: 'pg-faq',
+        status: 'published' as const,
+      };
+      const draft = {
+        ...createBlankCustomPage([published, footerOnly], { title: 'Secret Show', slug: 'secret-show' }),
+        id: 'pg-draft',
+        status: 'draft' as const,
+      };
+      const pages = [published, footerOnly, draft];
+
+      const identity = {
+        ...DEFAULT_SITE_IDENTITY,
+        navigation: [
+          ...DEFAULT_SITE_IDENTITY.navigation,
+          { key: customNavKey('pg-pub'), href: '/old-slug', label: 'Commissions', visible: true, showInFooter: true },
+          { key: customNavKey('pg-faq'), href: '/faq', label: 'FAQ', visible: false, showInFooter: true },
+          { key: customNavKey('pg-draft'), href: '/secret-show', label: 'Secret Show', visible: true, showInFooter: true },
+          { key: customNavKey('pg-deleted'), href: '/gone', label: 'Deleted', visible: true, showInFooter: true },
+        ],
+      };
+
+      const publicHeader = visibleNavItems(identity, pages);
+      expect(publicHeader.find((item) => item.key === customNavKey('pg-pub'))?.href).toBe('/commissions');
+      expect(publicHeader.some((item) => item.key === customNavKey('pg-faq'))).toBe(false);
+      expect(publicHeader.some((item) => item.key === customNavKey('pg-draft'))).toBe(false);
+      expect(publicHeader.some((item) => item.key === customNavKey('pg-deleted'))).toBe(false);
+
+      const publicFooter = footerNavItems(identity, pages);
+      expect(publicFooter.some((item) => item.key === customNavKey('pg-pub'))).toBe(true);
+      expect(publicFooter.some((item) => item.key === customNavKey('pg-faq'))).toBe(true);
+      expect(publicFooter.some((item) => item.key === customNavKey('pg-draft'))).toBe(false);
+
+      const previewHeader = visibleNavItems(identity, pages, { includeDrafts: true });
+      expect(previewHeader.some((item) => item.key === customNavKey('pg-draft'))).toBe(true);
+
+      const synced = syncNavigationWithCustomPages(identity.navigation, pages);
+      expect(synced.some((item) => item.key === customNavKey('pg-deleted'))).toBe(false);
     });
   });
 });

@@ -32,6 +32,7 @@ const ASPECT_CLASS: Record<PortfolioLayout['thumbAspect'], string> = {
   square: 'aspect-square',
   portrait: 'aspect-[4/5]',
   landscape: 'aspect-[3/2]',
+  natural: '',
 };
 
 function portfolioCategoryHref(category: string | 'all'): string {
@@ -40,6 +41,7 @@ function portfolioCategoryHref(category: string | 'all'): string {
 }
 
 function thumbAspectClass(layout: PortfolioLayout): string {
+  if (layout.thumbAspect === 'natural') return '';
   if (layout.masonry) return ASPECT_CLASS.portrait;
   return ASPECT_CLASS[layout.thumbAspect];
 }
@@ -60,38 +62,41 @@ function PortfolioArtworkCard({
   const artworkHref = `/portfolio/${artwork.slug}`;
   const galleryImages = artworkGalleryImages(artwork.images);
   const meta = [artwork.medium, artwork.dimensions, artwork.year].filter(Boolean).join(' · ');
+  const isNaturalAspect = layout.thumbAspect === 'natural';
 
   return (
-    <article data-testid="portfolio-item" className="group">
+    <article data-testid="portfolio-item" className="group motion-card brand-card brand-reveal overflow-hidden flex flex-col">
       <ImageCarousel
         images={galleryImages}
         alt={artwork.title}
         href={artworkHref}
         variantSize="md"
         priority={priority}
-        className={`relative overflow-hidden bg-gray-100 ${thumbAspectClass(layout)}`}
-        imageClassName={`${imageFitClass(layout)} transition-transform duration-300 group-hover:scale-105 motion-reduce:transform-none`}
+        hoverSwap
+        naturalAspect={isNaturalAspect}
+        className={`brand-card-media relative overflow-hidden bg-surface-sunken ${thumbAspectClass(layout)}`}
+        imageClassName={`${imageFitClass(layout)} motion-media motion-reduce:transform-none`}
         sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
       >
         {layout.showFeaturedBadge && artwork.featured && (
-          <span className="pointer-events-none absolute left-3 top-3 z-20 bg-black/70 px-2 py-1 text-xs font-medium text-white">
+          <span className="pointer-events-none absolute left-3 top-3 z-20 rounded-button bg-primary px-2.5 py-1 text-xs font-semibold text-primary-ink shadow-sm">
             Featured
           </span>
         )}
         {layout.showSoldBadge && !artwork.available && (
-          <span className="pointer-events-none absolute right-3 top-3 z-20 bg-white/95 px-2 py-1 text-xs font-medium text-gray-900">
-            Not available
+          <span className="pointer-events-none absolute right-3 top-3 z-20 rounded-button bg-surface-elevated/95 border border-current/15 px-2.5 py-1 text-xs font-medium text-heading shadow-sm">
+            Sold
           </span>
         )}
       </ImageCarousel>
 
-      <Link href={artworkHref} className="block space-y-1 pt-3">
-        <h3 className="text-lg font-semibold text-gray-900 transition-colors group-hover:text-gray-700">
+      <Link href={artworkHref} className="brand-card-body flex flex-col space-y-1 p-4">
+        <h3 className="brand-card-title text-lg font-semibold text-heading transition-opacity group-hover:opacity-80">
           {artwork.title}
         </h3>
-        {layout.showMeta && meta && <p className="text-sm text-gray-600">{meta}</p>}
+        {layout.showMeta && meta && <p className="text-sm text-ink-muted">{meta}</p>}
         {layout.showPrice && artwork.price && artwork.available && (
-          <p className="text-sm font-medium text-gray-900">{artwork.price}</p>
+          <p className="text-sm font-medium text-heading">{artwork.price}</p>
         )}
       </Link>
     </article>
@@ -100,16 +105,17 @@ function PortfolioArtworkCard({
 
 function filterLinkClass(active: boolean): string {
   return [
-    'tap-target-inline shrink-0 border-b text-sm tracking-wide transition-colors',
+    'tap-target-inline shrink-0 border-b-2 text-sm tracking-wide transition-colors',
     active
-      ? 'border-gray-900 font-medium text-gray-900'
-      : 'border-transparent text-gray-500 hover:text-gray-900',
+      ? 'border-primary font-semibold text-heading'
+      : 'border-transparent text-ink-muted hover:text-ink',
   ].join(' ');
 }
 
 const DEFAULT_LAYOUT: PortfolioLayout = {
   gridColumns: '3',
   showFilters: true,
+  headerAlign: 'center',
   masonry: false,
   imageFit: 'cover',
   thumbAspect: 'square',
@@ -125,21 +131,26 @@ export function PortfolioGallery({
   categories,
   selectedCategory = 'all',
   layout = DEFAULT_LAYOUT,
+  sketchbooksTab,
 }: {
   artworks: ArtworkPiece[];
   categories: PortfolioFilterCategory[];
   selectedCategory?: string;
   layout?: PortfolioLayout;
+  sketchbooksTab?: { label: string; content: React.ReactNode };
 }) {
   const router = useRouter();
   const categoryKeys = categories.map((category) => category.key);
-  const activeCategory = selectedCategory === 'all' || categoryKeys.includes(selectedCategory)
-    ? selectedCategory
-    : 'all';
-  const activeCategoryKey = activeCategory === 'all'
-    ? 'all'
+  const isSketchbooksSelected = Boolean(sketchbooksTab && selectedCategory === 'sketchbooks');
+  const activeCategory = isSketchbooksSelected
+    ? 'sketchbooks'
+    : selectedCategory === 'all' || categoryKeys.includes(selectedCategory)
+      ? selectedCategory
+      : 'all';
+  const activeCategoryKey = activeCategory === 'all' || activeCategory === 'sketchbooks'
+    ? activeCategory
     : normalizePortfolioCategoryKey(activeCategory);
-  const filteredArtworks = activeCategory === 'all'
+  const filteredArtworks = activeCategory === 'all' || activeCategory === 'sketchbooks'
     ? artworks
     : artworks.filter((artwork) => artwork.category.some(
       (category) => normalizePortfolioCategoryKey(category) === activeCategoryKey,
@@ -147,8 +158,8 @@ export function PortfolioGallery({
 
   const containerClass = layout.masonry ? MASONRY_CLASS[layout.gridColumns] : GRID_CLASS[layout.gridColumns];
   const itemClass = layout.masonry ? 'break-inside-avoid mb-8' : '';
-  const showFilters = layout.showFilters && categories.length > 0;
-  const useSelect = categories.length > INLINE_CATEGORY_LIMIT;
+  const showFilters = (layout.showFilters && categories.length > 0) || Boolean(sketchbooksTab);
+  const useSelect = categories.length + (sketchbooksTab ? 1 : 0) > INLINE_CATEGORY_LIMIT;
   const activeLabel = categories.find((category) => category.key === activeCategory)?.label
     ?? activeCategory;
 
@@ -157,7 +168,7 @@ export function PortfolioGallery({
       {showFilters && (
         useSelect ? (
           <div className="mb-10 flex justify-center md:mb-12">
-            <label className="inline-flex items-center gap-3 text-sm text-gray-600">
+            <label className="inline-flex items-center gap-3 text-sm text-ink-muted">
               <span className="shrink-0">Category</span>
               <select
                 data-testid="filter-all"
@@ -166,7 +177,7 @@ export function PortfolioGallery({
                 onChange={(event) => {
                   router.push(portfolioCategoryHref(event.target.value), { scroll: false });
                 }}
-                className="min-w-[12rem] border-0 border-b border-gray-300 bg-transparent py-1.5 text-sm text-gray-900 focus:border-gray-900 focus:outline-none focus:ring-0"
+                className="min-w-[12rem] border-0 border-b border-theme-border bg-transparent py-1.5 text-sm text-ink focus:border-primary focus:outline-none focus:ring-0"
               >
                 <option value="all">All works</option>
                 {categories.map((category) => (
@@ -174,12 +185,15 @@ export function PortfolioGallery({
                     {category.label}
                   </option>
                 ))}
+                {sketchbooksTab && (
+                  <option value="sketchbooks">{sketchbooksTab.label}</option>
+                )}
               </select>
             </label>
           </div>
         ) : (
           <nav
-            className="mb-10 flex flex-wrap items-baseline justify-center gap-x-5 gap-y-3 md:mb-12"
+            className={`mb-10 flex flex-wrap items-baseline ${layout.headerAlign === 'left' ? 'justify-start' : 'justify-center'} gap-x-5 gap-y-3 md:mb-12`}
             aria-label="Portfolio categories"
           >
             <Link
@@ -204,23 +218,35 @@ export function PortfolioGallery({
                 </Link>
               );
             })}
+            {sketchbooksTab && (
+              <Link
+                href={portfolioCategoryHref('sketchbooks')}
+                data-testid="filter-sketchbooks"
+                aria-current={isSketchbooksSelected ? 'page' : undefined}
+                className={filterLinkClass(isSketchbooksSelected)}
+              >
+                {sketchbooksTab.label}
+              </Link>
+            )}
           </nav>
         )
       )}
 
-      {filteredArtworks.length === 0 ? (
+      {isSketchbooksSelected && sketchbooksTab ? (
+        sketchbooksTab.content
+      ) : filteredArtworks.length === 0 ? (
         <div className="py-12 text-center">
-          <p className="text-lg text-gray-500">
+          <p className="text-lg text-ink-muted">
             {activeCategory === 'all'
               ? 'No artworks to display yet.'
               : `No works in ${activeLabel} yet.`}
           </p>
           {activeCategory === 'all' ? (
-            <Link href="/contact" className="mt-3 inline-block text-sm font-medium text-gray-900 underline-offset-4 hover:underline">
+            <Link href="/contact" className="mt-3 inline-block text-sm font-medium text-ink underline-offset-4 hover:underline">
               Contact the studio
             </Link>
           ) : (
-            <Link href="/portfolio" className="mt-3 inline-block text-sm font-medium text-gray-900 underline-offset-4 hover:underline">
+            <Link href="/portfolio" className="mt-3 inline-block text-sm font-medium text-ink underline-offset-4 hover:underline">
               View all works
             </Link>
           )}

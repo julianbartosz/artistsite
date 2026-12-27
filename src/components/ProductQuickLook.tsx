@@ -64,23 +64,23 @@ export default function ProductQuickLook({ product, open, onClose }: ProductQuic
       onClick={onClose}
     >
       <div
-        className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-t-2xl bg-white shadow-xl sm:rounded-2xl"
+        className="flex max-h-[92vh] w-full max-w-3xl flex-col overflow-hidden rounded-t-2xl bg-surface-elevated text-ink border border-theme-border shadow-xl sm:rounded-2xl"
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="flex shrink-0 items-center justify-between border-b px-4 py-3">
-          <h2 className="text-lg font-semibold text-gray-900">{product.title}</h2>
+        <div className="flex shrink-0 items-center justify-between border-b border-theme-border px-4 py-3">
+          <h2 className="text-lg font-semibold text-heading">{product.title}</h2>
           <button
             ref={closeRef}
             type="button"
             onClick={onClose}
-            className="rounded-md px-2 py-1 text-sm text-gray-600 hover:bg-gray-100"
+            className="rounded-button px-2.5 py-1 text-sm text-ink-muted hover:bg-surface-muted hover:text-ink"
           >
             Close
           </button>
         </div>
 
         <div className="grid min-h-0 flex-1 grid-cols-1 items-start overflow-y-auto sm:grid-cols-2 sm:overflow-hidden">
-          <div className="w-full shrink-0 bg-gray-100 sm:sticky sm:top-0">
+          <div className="w-full shrink-0 bg-surface-sunken sm:sticky sm:top-0">
             <ImageCarousel
               images={galleryImages}
               alt={product.title}
@@ -89,7 +89,7 @@ export default function ProductQuickLook({ product, open, onClose }: ProductQuic
               onIndexChange={setActiveIndex}
               showCounter
               enableKeyboard
-              className="relative aspect-square max-h-[38vh] w-full bg-gray-100 overflow-hidden sm:max-h-none"
+              className="relative aspect-square max-h-[38vh] w-full bg-surface-sunken overflow-hidden sm:max-h-none"
               imageClassName="object-contain"
               sizes="(max-width: 640px) 100vw, 50vw"
             >
@@ -99,7 +99,7 @@ export default function ProductQuickLook({ product, open, onClose }: ProductQuic
             </ImageCarousel>
 
             {galleryImages.length > 1 && (
-              <div className="flex gap-2 overflow-x-auto border-t border-gray-200/80 bg-white px-3 py-2.5">
+              <div className="flex gap-2 overflow-x-auto border-t border-theme-border bg-surface-elevated px-3 py-2.5">
                 {galleryImages.map((imageUrl, thumbIndex) => {
                   const selected = thumbIndex === activeIndex;
                   const itemIsVideo = isVideoUrl(imageUrl);
@@ -110,8 +110,8 @@ export default function ProductQuickLook({ product, open, onClose }: ProductQuic
                       onClick={() => setActiveIndex(thumbIndex)}
                       aria-label={itemIsVideo ? `View video ${thumbIndex + 1} of ${product.title}` : `View photo ${thumbIndex + 1} of ${product.title}`}
                       aria-pressed={selected}
-                      className={`relative h-14 w-14 shrink-0 overflow-hidden rounded bg-gray-100 ring-2 transition-all ${
-                        selected ? 'ring-primary' : 'ring-transparent hover:ring-gray-300'
+                      className={`relative h-14 w-14 shrink-0 overflow-hidden rounded bg-surface-sunken ring-2 transition-all ${
+                        selected ? 'ring-primary' : 'ring-transparent hover:ring-theme-border'
                       }`}
                     >
                       <ProductImage
@@ -133,12 +133,12 @@ export default function ProductQuickLook({ product, open, onClose }: ProductQuic
           <div className="space-y-4 overflow-y-auto p-4 pb-8 sm:max-h-[calc(92vh-3.25rem)] sm:p-6">
             <div className="space-y-2">
               {[product.medium, product.dimensions].filter(Boolean).length > 0 && (
-                <p className="text-sm text-gray-600">{[product.medium, product.dimensions].filter(Boolean).join(' • ')}</p>
+                <p className="text-sm text-ink-muted">{[product.medium, product.dimensions].filter(Boolean).join(' • ')}</p>
               )}
               {!canConfigure && (
-                <p className="text-2xl font-bold text-gray-900">{formatPrice(product.price, product.currency)}</p>
+                <p className="text-2xl font-bold text-ink">{formatPrice(product.price, product.currency)}</p>
               )}
-              <p className="text-sm text-gray-700 line-clamp-4">{product.description}</p>
+              <p className="text-sm text-ink-muted line-clamp-4">{product.description}</p>
             </div>
 
             <AddToCartButton

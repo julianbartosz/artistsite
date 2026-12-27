@@ -925,3 +925,28 @@ model ConsignmentPlacement {
   @@index([status, returnDueAt])
   @@map("consignment_placements")
 }
+
+// Artist & visitor site feedback / problem reports for the developer
+model DeveloperTicket {
+  id             String   @id @default(cuid())
+  ticketNumber   String   @unique @map("ticket_number")
+  title          String
+  description    String
+  kind           String   @default("fix")
+  priority       String   @default("normal")
+  status         String   @default("open")
+  source         String   @default("artist")
+  pageUrl        String?  @map("page_url")
+  screenshotUrl  String?  @map("screenshot_url")
+  reporterName   String?  @map("reporter_name")
+  createdByEmail String?  @map("created_by_email")
+  contextMeta    Json?    @map("context_meta")
+  comments       Json     @default("[]")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  @@index([status])
+  @@index([source])
+  @@index([createdByEmail])
+  @@map("developer_tickets")
+}

@@ -177,7 +177,7 @@ describe('NewsletterSignup Component', () => {
   });
 
   it.each([
-    { variant: 'onLight' as const, buttonPattern: /btn-primary/, disclaimerPattern: /text-gray-600/, errorPattern: /text-red-700/ },
+    { variant: 'onLight' as const, buttonPattern: /btn-primary/, disclaimerPattern: /text-ink-muted/, errorPattern: /text-red-700/ },
     { variant: 'onDark' as const, buttonPattern: /bg-white.*text-primary/, disclaimerPattern: /text-gray-300/, errorPattern: /text-red-300/ },
   ])('uses contrasting styles for $variant variant', async ({ variant, buttonPattern, disclaimerPattern, errorPattern }) => {
     const user = userEvent.setup();

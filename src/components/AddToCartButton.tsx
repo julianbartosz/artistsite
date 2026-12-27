@@ -301,14 +301,14 @@ export default function AddToCartButton({
               {commissionLabel}
             </button>
             {commissionHelper && (
-              <p className="text-center text-xs text-gray-600">{commissionHelper}</p>
+              <p className="text-center text-xs text-ink-muted">{commissionHelper}</p>
             )}
           </div>
         )}
       </div>
 
       {(product.edition || details === 'full') && (
-        <div className="space-y-2 text-sm text-gray-600">
+        <div className="space-y-2 text-sm text-ink-muted">
           {product.edition && (
             <div className="flex items-center justify-between">
               <span>Limited Edition:</span>

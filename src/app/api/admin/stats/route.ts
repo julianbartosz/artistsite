@@ -4,6 +4,7 @@ import { requireAdmin } from '@/lib/auth';
 import { db } from '@/lib/db';
 import { getLatestCelebrationOrder } from '@/lib/order-celebration';
 import { countUnreadThreadsForAdmin } from '@/lib/studio-inbox';
+import { countOpenDeveloperTickets } from '@/lib/developer-tickets';
 
 export async function GET(request: NextRequest) {
   try {
@@ -26,6 +27,7 @@ export async function GET(request: NextRequest) {
       unreadMessagesCount,
       lowStockCount,
       activeAlertsCount,
+      openTicketsCount,
     ] = await Promise.all([
       db.blogPost.count(),
       db.blogPost.count({ where: { isDraft: false } }),
@@ -45,6 +47,7 @@ export async function GET(request: NextRequest) {
       countUnreadThreadsForAdmin(),
       db.productInventory.count({ where: { stockStatus: { in: ['low_stock', 'out_of_stock'] } } }),
       db.stockAlert.count({ where: { isActive: true } }),
+      countOpenDeveloperTickets(),
     ]);
 
     const latestCelebration = await getLatestCelebrationOrder();
@@ -63,6 +66,7 @@ export async function GET(request: NextRequest) {
       unreadMessagesCount,
       lowStockCount,
       activeAlertsCount,
+      openTicketsCount,
       latestCelebration,
     };
 

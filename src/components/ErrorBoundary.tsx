@@ -3,6 +3,7 @@
 
 import React, { Component, ErrorInfo, ReactNode, useEffect } from 'react'
 import { usePathname } from 'next/navigation'
+import SiteFeedbackModal from '@/components/SiteFeedbackModal'
 
 interface Props {
   children: ReactNode
@@ -14,6 +15,7 @@ interface State {
   hasError: boolean
   error: Error | null
   errorInfo: ErrorInfo | null
+  reportOpen: boolean
 }
 
 function isRecoverableHydrationError(error: Error): boolean {
@@ -41,7 +43,8 @@ export class ErrorBoundary extends Component<Props, State> {
     this.state = {
       hasError: false,
       error: null,
-      errorInfo: null
+      errorInfo: null,
+      reportOpen: false,
     }
   }
 
@@ -51,24 +54,27 @@ export class ErrorBoundary extends Component<Props, State> {
         hasError: false,
         error: null,
         errorInfo: null,
+        reportOpen: false,
       });
     }
     this.lastPathname = pathname;
   }
 
-  static getDerivedStateFromError(error: Error): State {
+  static getDerivedStateFromError(error: Error): Partial<State> {
     if (isRecoverableHydrationError(error)) {
       return {
         hasError: false,
         error: null,
         errorInfo: null,
+        reportOpen: false,
       };
     }
 
     return {
       hasError: true,
       error,
-      errorInfo: null
+      errorInfo: null,
+      reportOpen: false,
     }
   }
 
@@ -186,13 +192,28 @@ export class ErrorBoundary extends Component<Props, State> {
           <p className="text-gray-600 mb-6">
             We&apos;re sorry, but something unexpected happened. Please try refreshing the page.
           </p>
-          <button
-            onClick={() => window.location.reload()}
-            className="bg-blue-600 hover:bg-blue-700 text-white px-6 py-2 rounded transition-colors"
-          >
-            Refresh Page
-          </button>
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            <button
+              type="button"
+              onClick={() => window.location.reload()}
+              className="bg-blue-600 hover:bg-blue-700 text-white px-6 py-2 rounded transition-colors"
+            >
+              Refresh Page
+            </button>
+            <button
+              type="button"
+              onClick={() => this.setState({ reportOpen: true })}
+              className="border border-gray-300 bg-white hover:bg-gray-50 text-gray-800 px-5 py-2 rounded transition-colors"
+            >
+              Report this problem
+            </button>
+          </div>
         </div>
+        <SiteFeedbackModal
+          open={this.state.reportOpen}
+          onClose={() => this.setState({ reportOpen: false })}
+          initialErrorMessage={this.state.error?.message || undefined}
+        />
       </div>
     )
   }

@@ -1,6 +1,6 @@
 import 'server-only';
 import { ImageResponse } from 'next/og';
-import { contrastRatio, getPublishedSiteContent } from '@/lib/site-content';
+import { bestInkForBackground, contrastRatio, getPublishedSiteContent } from '@/lib/site-content';
 import { brandAssetVersion, brandMonogram, type BrandIconSize } from '@/lib/brand';
 import { brandImageFonts } from '@/lib/brand-fonts';
 
@@ -11,12 +11,15 @@ export async function createBrandIconResponse(
 ): Promise<ImageResponse> {
   const identity = await getPublishedSiteContent('identity');
   const { theme } = identity;
-  const { heading, fonts } = await brandImageFonts(theme.fontPreset);
+  const { heading, fonts } = await brandImageFonts(theme);
   const monogram = brandMonogram(identity.siteName);
   const isCurrent = versionParam === brandAssetVersion(identity);
+  const inkColor = bestInkForBackground(theme.primaryColor);
   const ruleColor = contrastRatio(theme.accentColor, theme.primaryColor) >= 1.6
     ? theme.accentColor
-    : 'rgba(255, 255, 255, 0.55)';
+    : inkColor === '#ffffff'
+      ? 'rgba(255, 255, 255, 0.55)'
+      : 'rgba(17, 24, 39, 0.45)';
 
   return new ImageResponse(
     (
@@ -29,7 +32,7 @@ export async function createBrandIconResponse(
           alignItems: 'center',
           justifyContent: 'center',
           background: theme.primaryColor,
-          color: '#ffffff',
+          color: inkColor,
           fontFamily: heading,
           fontWeight: 600,
         }}

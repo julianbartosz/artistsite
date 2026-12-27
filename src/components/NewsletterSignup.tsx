@@ -269,7 +269,7 @@ export function NewsletterSignup({
   const resetButtonClass = isDark
     ? 'text-green-200 hover:text-white underline mt-2 text-xs'
     : 'text-green-800 hover:text-green-950 underline mt-2 text-xs';
-  const disclaimerTextClass = isDark ? 'text-gray-300' : 'text-gray-600';
+  const disclaimerTextClass = isDark ? 'text-gray-300' : 'text-ink-muted';
 
   if (kiosk) {
     return (
@@ -377,7 +377,7 @@ export function NewsletterSignup({
             if (status === 'error') resetForm();
           }}
           placeholder={placeholder}
-          className="flex-1 px-4 py-3 rounded-input bg-white text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary border border-gray-300"
+          className="flex-1 px-4 py-3 rounded-input bg-surface-elevated text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary border border-theme-border"
           disabled={status === 'loading'}
         />
         <button

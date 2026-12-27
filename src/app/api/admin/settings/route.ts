@@ -7,7 +7,7 @@ import { getConfig, isSecretSettingKey, maskSecret, setConfig } from '@/lib/conf
 import { brandedEmailHtml, getEmailBrand, getEmailDeliveryStatus, sendTemplateEmail } from '@/lib/email';
 import { escapeHtml } from '@/lib/email-shell';
 import { sanitizeRichHtml } from '@/lib/content-sanitize';
-import { SITE_CONTENT_KEYS } from '@/lib/site-content-shared';
+import { LEGAL_PAGES, SITE_CONTENT_KEYS } from '@/lib/site-content-shared';
 
 const SETTING_KEYS = [
   'ADMIN_EMAILS',
@@ -33,6 +33,7 @@ const SETTING_KEYS = [
   'CONTACT_EMAIL',
   'ARTIST_EMAIL',
   'SUPPORT_EMAIL',
+  'DEVELOPER_EMAIL',
   'NEWSLETTER_DELIVERY_MODE',
   'NEWSLETTER_FOOTER_ADDRESS',
   'MAILCHIMP_API_KEY',
@@ -74,8 +75,7 @@ const SETTING_KEYS = [
   'SHIPPING_DEFAULT_PACKAGE_LENGTH_IN',
   'SHIPPING_DEFAULT_PACKAGE_WIDTH_IN',
   'SHIPPING_DEFAULT_PACKAGE_HEIGHT_IN',
-  'LEGAL_PRIVACY_HTML',
-  'LEGAL_TERMS_HTML',
+  ...LEGAL_PAGES.map((page) => page.settingKey),
   'COMMISSION_STATUS',
   'COMMISSION_WAITLIST_NOTE',
   'DEFAULT_LICENSE_TYPE',
@@ -90,7 +90,7 @@ const SETTING_KEY_SET = new Set<string>(SETTING_KEYS);
 const SITE_CONTENT_SETTING_KEYS = new Set<string>(Object.values(SITE_CONTENT_KEYS));
 // Site content JSON is managed exclusively via /api/admin/site-content; CRON_LAST_RUN_AT is system-owned.
 const READ_ONLY_SETTING_KEYS = new Set<string>(['CRON_LAST_RUN_AT', ...SITE_CONTENT_SETTING_KEYS]);
-const HTML_SETTING_KEYS = new Set<string>(['LEGAL_PRIVACY_HTML', 'LEGAL_TERMS_HTML']);
+const HTML_SETTING_KEYS = new Set<string>(LEGAL_PAGES.map((page) => page.settingKey));
 
 const SettingsPayloadSchema = z.object({
   settings: z.record(z.string(), z.union([z.string(), z.boolean(), z.number(), z.null()])).default({}),
@@ -154,8 +154,9 @@ export async function PUT(request: NextRequest) {
       updatedKeys.add(key);
     }
 
-    if (updatedKeys.has('LEGAL_PRIVACY_HTML')) revalidatePath('/privacy');
-    if (updatedKeys.has('LEGAL_TERMS_HTML')) revalidatePath('/terms');
+    for (const legalPage of LEGAL_PAGES) {
+      if (updatedKeys.has(legalPage.settingKey)) revalidatePath(legalPage.href);
+    }
     if (
       updatedKeys.has('CHECKOUT_MODE')
       || updatedKeys.has('MANUAL_PAYMENT_INSTRUCTIONS')

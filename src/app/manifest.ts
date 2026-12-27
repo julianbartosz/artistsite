@@ -1,5 +1,5 @@
 import type { MetadataRoute } from 'next';
-import { PAGE_TONES, getPublishedSiteContent } from '@/lib/site-content';
+import { getPublishedSiteContent, resolveThemeCanvas } from '@/lib/site-content';
 import { brandIconPath } from '@/lib/brand';
 
 export const dynamic = 'force-dynamic';
@@ -7,6 +7,7 @@ export const dynamic = 'force-dynamic';
 export default async function manifest(): Promise<MetadataRoute.Manifest> {
   const identity = await getPublishedSiteContent('identity');
   const { theme } = identity;
+  const canvas = resolveThemeCanvas(theme);
   return {
     name: identity.siteName,
     short_name: identity.headerName.trim() || identity.siteName,
@@ -16,7 +17,7 @@ export default async function manifest(): Promise<MetadataRoute.Manifest> {
     display: 'standalone',
     orientation: 'portrait-primary',
     lang: 'en',
-    background_color: PAGE_TONES[theme.pageTone].page,
+    background_color: canvas.page,
     theme_color: theme.primaryColor,
     icons: [
       { src: brandIconPath(identity, 192), sizes: '192x192', type: 'image/png', purpose: 'any' },

@@ -131,7 +131,7 @@ export function SearchBar({
     <div className={`relative ${className}`}>
       <form onSubmit={handleSubmit} className="relative">
         <div className="relative">
-          <MagnifyingGlassIcon className="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-gray-400" />
+          <MagnifyingGlassIcon className="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-ink-subtle" />
           <input
             ref={searchInputRef}
             type="text"
@@ -139,14 +139,14 @@ export function SearchBar({
             onChange={(e) => setQuery(e.target.value)}
             onFocus={() => suggestions.length > 0 && setShowSuggestionsList(true)}
             placeholder={placeholder}
-            className="w-full pl-10 pr-12 py-3 border border-gray-300 rounded-input focus:ring-2 focus:ring-primary focus:border-primary bg-white text-gray-900 placeholder-gray-500"
+            className="w-full pl-10 pr-12 py-3 border border-theme-border rounded-input focus:ring-2 focus:ring-primary focus:border-primary bg-surface-elevated text-ink placeholder:text-ink-subtle"
           />
           {query && (
             <button
               type="button"
               onClick={clearSearch}
               aria-label="Clear search"
-              className="absolute right-3 top-1/2 transform -translate-y-1/2 p-1 text-gray-400 hover:text-gray-600"
+              className="absolute right-3 top-1/2 transform -translate-y-1/2 p-1 text-ink-subtle hover:text-ink"
             >
               <XMarkIcon className="h-4 w-4" />
             </button>
@@ -158,21 +158,21 @@ export function SearchBar({
       {showSuggestionsList && (
         <div
           ref={suggestionsRef}
-          className="absolute top-full left-0 right-0 mt-1 bg-surface border border-gray-200 rounded-lg shadow-lg z-50 max-h-60 overflow-y-auto"
+          className="absolute top-full left-0 right-0 mt-1 bg-surface-elevated border border-theme-border rounded-input shadow-lg z-50 max-h-60 overflow-y-auto"
         >
           {isLoading ? (
-            <div className="p-4 text-center text-gray-500">
-              <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-gray-500 mx-auto"></div>
+            <div className="p-4 text-center text-ink-muted">
+              <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-ink-muted mx-auto"></div>
             </div>
           ) : (
             suggestions.map((suggestion, index) => (
               <button
                 key={index}
                 onClick={() => handleSuggestionClick(suggestion)}
-                className="w-full text-left px-4 py-3 hover:bg-gray-50 flex items-center space-x-3 border-b border-gray-100 last:border-b-0"
+                className="w-full text-left px-4 py-3 hover:bg-surface-muted flex items-center space-x-3 border-b border-theme-border last:border-b-0"
               >
-                <MagnifyingGlassIcon className="h-4 w-4 text-gray-400 flex-shrink-0" />
-                <span className="text-gray-900">{suggestion}</span>
+                <MagnifyingGlassIcon className="h-4 w-4 text-ink-subtle flex-shrink-0" />
+                <span className="text-ink">{suggestion}</span>
               </button>
             ))
           )}

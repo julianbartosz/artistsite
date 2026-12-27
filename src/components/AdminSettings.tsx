@@ -63,9 +63,10 @@ const SETTINGS_GROUPS: SettingsGroup[] = [
     id: 'access',
     tab: 'general',
     title: 'Access',
-    description: 'Control who can manage the site. Keep at least one working admin email here or in ADMIN_EMAILS.',
+    description: 'Control who can manage the site. Keep at least one working admin email here or in ADMIN_EMAILS. Add a developer email to receive site feedback and problem reports.',
     keys: [
       { key: 'ADMIN_EMAILS', label: 'Admin emails', help: 'Comma-separated email addresses.' },
+      { key: 'DEVELOPER_EMAIL', label: 'Developer email', help: 'Receives problem reports and improvement ideas from Studio and site visitors. Leave blank to keep reports in Studio Inbox only.' },
     ],
   },
   {

@@ -78,12 +78,12 @@ export default async function ArtworkDetail({ params }: ArtworkDetailProps) {
   const details = (
     <div className="space-y-6">
       <header>
-        <h1 className="text-3xl md:text-4xl font-bold text-gray-900 mb-4">
+        <h1 className="text-3xl md:text-4xl font-bold text-heading mb-4">
           {artwork.title}
         </h1>
 
         {artwork.description && (
-          <div className="space-y-3 text-base text-gray-600 leading-relaxed mb-6">
+          <div className="space-y-3 text-base text-ink-muted leading-relaxed mb-6">
             {splitPlainParagraphs(artwork.description).map((paragraph, index) => (
               <p key={index} className="whitespace-pre-line">{paragraph}</p>
             ))}
@@ -93,27 +93,27 @@ export default async function ArtworkDetail({ params }: ArtworkDetailProps) {
         {hasDetailSpecs && (
           <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
             {artwork.medium && (
-              <div className="bg-surface border border-gray-200 rounded-lg px-4 py-3">
-                <dt className="text-gray-500 mb-1">Medium</dt>
-                <dd className="font-medium text-gray-900">{artwork.medium}</dd>
+              <div className="bg-surface-elevated border border-theme-border rounded-card px-4 py-3">
+                <dt className="text-ink-subtle mb-1">Medium</dt>
+                <dd className="font-medium text-ink">{artwork.medium}</dd>
               </div>
             )}
             {artwork.dimensions && (
-              <div className="bg-surface border border-gray-200 rounded-lg px-4 py-3">
-                <dt className="text-gray-500 mb-1">Dimensions</dt>
-                <dd className="font-medium text-gray-900">{artwork.dimensions}</dd>
+              <div className="bg-surface-elevated border border-theme-border rounded-card px-4 py-3">
+                <dt className="text-ink-subtle mb-1">Dimensions</dt>
+                <dd className="font-medium text-ink">{artwork.dimensions}</dd>
               </div>
             )}
             {artwork.year && (
-              <div className="bg-surface border border-gray-200 rounded-lg px-4 py-3">
-                <dt className="text-gray-500 mb-1">Year</dt>
-                <dd className="font-medium text-gray-900">{artwork.year}</dd>
+              <div className="bg-surface-elevated border border-theme-border rounded-card px-4 py-3">
+                <dt className="text-ink-subtle mb-1">Year</dt>
+                <dd className="font-medium text-ink">{artwork.year}</dd>
               </div>
             )}
             {artwork.price && (
-              <div className="bg-surface border border-gray-200 rounded-lg px-4 py-3">
-                <dt className="text-gray-500 mb-1">Price</dt>
-                <dd className="font-medium text-gray-900">{artwork.price}</dd>
+              <div className="bg-surface-elevated border border-theme-border rounded-card px-4 py-3">
+                <dt className="text-ink-subtle mb-1">Price</dt>
+                <dd className="font-medium text-ink">{artwork.price}</dd>
               </div>
             )}
           </dl>
@@ -122,7 +122,7 @@ export default async function ArtworkDetail({ params }: ArtworkDetailProps) {
         {(artwork.available || portfolioContent.layout.showSoldBadge) && (
           <div className="mt-4">
             <span className={`inline-flex items-center px-3 py-1 rounded-full text-sm font-medium ${
-              artwork.available ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-700'
+              artwork.available ? 'bg-surface-elevated border border-theme-border text-ink' : 'bg-surface-sunken text-ink-muted'
             }`}>
               {artwork.available ? 'Available' : 'Not available'}
             </span>
@@ -136,7 +136,7 @@ export default async function ArtworkDetail({ params }: ArtworkDetailProps) {
             <Link
               key={category}
               href={`/portfolio?category=${encodeURIComponent(category)}`}
-              className="text-sm text-gray-600 underline-offset-4 transition-colors hover:text-gray-900 hover:underline"
+              className="text-sm text-ink-muted underline-offset-4 transition-colors hover:text-ink hover:underline"
             >
               {displayFilterLabel(category)}
             </Link>
@@ -147,11 +147,11 @@ export default async function ArtworkDetail({ params }: ArtworkDetailProps) {
       {htmlHasVisibleText(artwork.code) && (
         <section
           aria-label="About this work"
-          className="border-t border-gray-200 pt-6"
+          className="border-t border-theme-border pt-6"
         >
           <MDXContent
             code={artwork.code}
-            className="prose prose-lg max-w-none text-gray-700 prose-headings:font-semibold prose-headings:text-gray-900 prose-headings:mt-8 prose-headings:mb-3 prose-p:leading-relaxed prose-li:leading-relaxed first:prose-headings:mt-0"
+            className="prose prose-lg max-w-none text-ink-muted prose-headings:font-semibold prose-headings:text-heading prose-headings:mt-8 prose-headings:mb-3 prose-p:leading-relaxed prose-li:leading-relaxed first:prose-headings:mt-0"
           />
         </section>
       )}
@@ -189,16 +189,16 @@ export default async function ArtworkDetail({ params }: ArtworkDetailProps) {
       <StructuredData data={artworkSchema} />
       <StructuredData data={breadcrumbSchema} />
 
-      <div className="min-h-screen bg-surface-muted">
-        <section className="bg-surface shadow-sm border-b border-gray-200">
+      <div className="min-h-screen bg-surface text-ink">
+        <section className="bg-surface border-b border-theme-border">
           <div className="max-w-6xl mx-auto page-x py-4">
             <nav aria-label="Breadcrumb">
-              <ol className="flex flex-wrap items-center gap-2 text-sm text-gray-500">
-                <li><Link href="/" className="hover:text-gray-700">Home</Link></li>
+              <ol className="flex flex-wrap items-center gap-2 text-sm text-ink-subtle">
+                <li><Link href="/" className="hover:text-ink">Home</Link></li>
                 <li aria-hidden="true">/</li>
-                <li><Link href="/portfolio" className="hover:text-gray-700">Portfolio</Link></li>
+                <li><Link href="/portfolio" className="hover:text-ink">Portfolio</Link></li>
                 <li aria-hidden="true">/</li>
-                <li className="text-gray-900 truncate">{artwork.title}</li>
+                <li className="text-ink truncate">{artwork.title}</li>
               </ol>
             </nav>
           </div>
@@ -217,10 +217,10 @@ export default async function ArtworkDetail({ params }: ArtworkDetailProps) {
             </div>
           )}
 
-          <footer className="mt-12 pt-8 border-t border-gray-200">
+          <footer className="mt-12 pt-8 border-t border-theme-border">
             <Link
               href="/portfolio"
-              className="inline-flex items-center text-gray-600 hover:text-gray-900 transition-colors font-medium"
+              className="inline-flex items-center text-ink-muted hover:text-ink transition-colors font-medium"
             >
               ← Back to Portfolio
             </Link>

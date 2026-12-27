@@ -19,6 +19,7 @@ const inboxSwrOptions = { revalidateOnFocus: false, dedupingInterval: 10_000 } a
 type StudioInboxPanelProps = {
   mode: 'account' | 'admin';
   apiBase: '/api/account/messages' | '/api/admin/messages';
+  hideIntro?: boolean;
   onOpenJob?: (jobId: string) => void;
 };
 
@@ -35,7 +36,7 @@ type ThreadDetail = {
   messages: StudioMessageRecord[];
 };
 
-export default function StudioInboxPanel({ mode, apiBase, onOpenJob }: StudioInboxPanelProps) {
+export default function StudioInboxPanel({ mode, apiBase, hideIntro = false, onOpenJob }: StudioInboxPanelProps) {
   const {
     data: threadsData,
     error: threadsError,
@@ -265,14 +266,16 @@ export default function StudioInboxPanel({ mode, apiBase, onOpenJob }: StudioInb
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-3 lg:items-start">
       <div className="flex flex-col space-y-2 lg:col-span-1 lg:h-[calc(100vh-14rem)] lg:min-h-[32rem] lg:max-h-[46rem]">
         <div className="shrink-0 space-y-2">
-          <div>
-            <h2 className="text-xl font-semibold text-gray-900">{mode === 'admin' ? 'Inbox' : 'Messages'}</h2>
-            {mode === 'admin' && (
-              <p className="mt-0.5 text-xs text-gray-600">
-                Contact inquiries, commissions, and order messages.
-              </p>
-            )}
-          </div>
+          {!hideIntro && (
+            <div>
+              <h2 className="text-xl font-semibold text-gray-900">{mode === 'admin' ? 'Inbox' : 'Messages'}</h2>
+              {mode === 'admin' && (
+                <p className="mt-0.5 text-xs text-gray-600">
+                  Contact inquiries, commissions, and order messages.
+                </p>
+              )}
+            </div>
+          )}
           {mode === 'admin' && threads.length > 0 && (
             <div className="space-y-2 rounded-lg border border-gray-200 bg-white p-2">
               <input

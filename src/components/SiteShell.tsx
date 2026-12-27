@@ -38,7 +38,7 @@ export default function SiteShell({ topBanner, header, footer, adminTools, child
 
   if (isAdminRoute) {
     return (
-      <div className={shellOffsetClass}>
+      <div data-studio-shell="true" className={`min-h-screen ${shellOffsetClass}`}>
         <div key="admin-tools" className="contents">
           {adminTools}
         </div>
@@ -48,7 +48,7 @@ export default function SiteShell({ topBanner, header, footer, adminTools, child
   }
 
   return (
-    <div className={`min-h-screen flex flex-col ${shellOffsetClass}`}>
+    <div data-public-shell="true" className={`min-h-screen flex flex-col bg-surface text-ink ${shellOffsetClass}`}>
       {topBanner ? (
         <div key="site-banner" className="contents">
           {topBanner}

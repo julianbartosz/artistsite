@@ -957,6 +957,16 @@ function CheckoutPageContent({
         {!isManualCheckout && automaticTaxEnabled && !liveStripeTotals && (
           <p className="text-xs text-gray-500 pt-1">Final tax is calculated securely at payment.</p>
         )}
+        <p className="text-xs text-gray-500 pt-2 border-t border-gray-100">
+          <Link
+            href="/shipping-returns"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-primary hover:underline underline-offset-4"
+          >
+            Shipping, returns &amp; refunds policy ↗
+          </Link>
+        </p>
       </div>
     </div>
   );

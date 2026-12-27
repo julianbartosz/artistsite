@@ -1,71 +1,24 @@
 import 'server-only';
 import { revalidatePath, unstable_noStore as noStore } from 'next/cache';
 import { getConfig, setConfigMany } from '@/lib/config';
-import { getCmsPreviewSnapshot, mergePreviewPageContent } from '@/lib/cms-preview';
-import { sanitizeRichHtml } from '@/lib/content-sanitize';
+import {
+  getCmsPreviewSnapshot,
+  isCmsPreviewActive,
+  mergePreviewPageContent,
+  sanitizeSiteContentHtmlFields,
+} from '@/lib/cms-preview';
 import {
   SITE_CONTENT_KEYS,
   PAGE_SCHEMAS,
   SITE_CONTENT_DEFAULTS,
   isMeaningfulSiteText,
+  type CustomPageContent,
   type SiteContentPage,
-  type BioPageContent,
-  type ContactPageContent,
-  type ShopPageContent,
   type SiteContentByPage,
 } from '@/lib/site-content-shared';
 
 export * from '@/lib/site-content-shared';
-
-export function sanitizeSiteContentHtmlFields(page: SiteContentPage, content: unknown) {
-  if (page === 'identity') {
-    const identity = content as SiteContentByPage['identity'];
-    return {
-      ...identity,
-      footer: {
-        ...identity.footer,
-        extraColumn: {
-          ...identity.footer.extraColumn,
-          bodyHtml: sanitizeRichHtml(identity.footer.extraColumn.bodyHtml),
-        },
-      },
-    };
-  }
-
-  if (page === 'bio') {
-    const bio = content as BioPageContent;
-    return {
-      ...bio,
-      artistStatementHtml: sanitizeRichHtml(bio.artistStatementHtml),
-      backgroundHtml: sanitizeRichHtml(bio.backgroundHtml),
-      achievementsHtml: sanitizeRichHtml(bio.achievementsHtml),
-      studioPracticeHtml: sanitizeRichHtml(bio.studioPracticeHtml),
-      collectionsHtml: sanitizeRichHtml(bio.collectionsHtml),
-    };
-  }
-
-  if (page === 'contact') {
-    const contact = content as ContactPageContent;
-    return {
-      ...contact,
-      sidebar: {
-        ...contact.sidebar,
-        responseTimeHtml: sanitizeRichHtml(contact.sidebar.responseTimeHtml),
-        commissionHtml: sanitizeRichHtml(contact.sidebar.commissionHtml),
-      },
-    };
-  }
-
-  if (page === 'shop') {
-    const shop = content as ShopPageContent;
-    return {
-      ...shop,
-      successNextStepsHtml: sanitizeRichHtml(shop.successNextStepsHtml),
-    };
-  }
-
-  return content;
-}
+export { sanitizeSiteContentHtmlFields };
 
 export function mergePageContent(defaults: unknown, parsed: unknown): unknown {
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return defaults;
@@ -124,13 +77,38 @@ export async function getSiteContent<T extends SiteContentPage>(page: T): Promis
   return mergePreviewPageContent(page, persisted, previewSnapshot);
 }
 
+export async function getCustomPageBySlug(
+  slug: string,
+  options?: { allowAdminDraft?: boolean },
+): Promise<CustomPageContent | null> {
+  noStore();
+  const normalized = slug.trim().toLowerCase();
+  if (!normalized) return null;
+  const [customPages, previewActive] = await Promise.all([
+    getSiteContent('customPages'),
+    isCmsPreviewActive(),
+  ]);
+  const found = customPages.pages.find((page) => page.slug.toLowerCase() === normalized);
+  if (!found) return null;
+  if (found.status === 'published' || previewActive) return found;
+  if (options?.allowAdminDraft) {
+    const [{ getServerSession }, { authOptions }] = await Promise.all([
+      import('next-auth'),
+      import('@/lib/auth'),
+    ]);
+    const session = await getServerSession(authOptions);
+    if (session?.user?.isAdmin) return found;
+  }
+  return null;
+}
+
 export function revalidateSiteContent(page: SiteContentPage): void {
-  if (page === 'identity') {
+  if (page === 'identity' || page === 'customPages') {
     revalidatePath('/', 'layout');
     return;
   }
 
-  const paths: Record<Exclude<SiteContentPage, 'identity'>, string> = {
+  const paths: Record<Exclude<SiteContentPage, 'identity' | 'customPages'>, string> = {
     home: '/',
     bio: '/bio',
     contact: '/contact',
@@ -149,7 +127,7 @@ export async function setSiteContentPages(
   pages: Partial<Record<SiteContentPage, unknown>>,
 ): Promise<Partial<SiteContentByPage>> {
   const entries = (Object.keys(pages) as SiteContentPage[]).map((page) => {
-    const parsed = PAGE_SCHEMAS[page].parse(pages[page]);
+    const parsed = PAGE_SCHEMAS[page].parse(pages[page]) as SiteContentByPage[typeof page];
     return [page, sanitizeSiteContentHtmlFields(page, parsed)] as const;
   });
 
@@ -162,8 +140,8 @@ export async function setSiteContentPages(
   return Object.fromEntries(entries) as Partial<SiteContentByPage>;
 }
 
-export async function getAllPublicSiteContent() {
-  const [identity, home, bio, contact, portfolio, shop, blog] = await Promise.all([
+export async function getAllPublicSiteContent(): Promise<SiteContentByPage> {
+  const [identity, home, bio, contact, portfolio, shop, blog, customPages] = await Promise.all([
     getSiteContent('identity'),
     getSiteContent('home'),
     getSiteContent('bio'),
@@ -171,14 +149,15 @@ export async function getAllPublicSiteContent() {
     getSiteContent('portfolio'),
     getSiteContent('shop'),
     getSiteContent('blog'),
+    getSiteContent('customPages'),
   ]);
 
-  return { identity, home, bio, contact, portfolio, shop, blog };
+  return { identity, home, bio, contact, portfolio, shop, blog, customPages };
 }
 
 /** Studio editor must always hydrate from published truth, never an unsaved preview snapshot. */
-export async function getAllAdminSiteContent() {
-  const [identity, home, bio, contact, portfolio, shop, blog] = await Promise.all([
+export async function getAllAdminSiteContent(): Promise<SiteContentByPage> {
+  const [identity, home, bio, contact, portfolio, shop, blog, customPages] = await Promise.all([
     getPublishedSiteContent('identity'),
     getPublishedSiteContent('home'),
     getPublishedSiteContent('bio'),
@@ -186,7 +165,8 @@ export async function getAllAdminSiteContent() {
     getPublishedSiteContent('portfolio'),
     getPublishedSiteContent('shop'),
     getPublishedSiteContent('blog'),
+    getPublishedSiteContent('customPages'),
   ]);
 
-  return { identity, home, bio, contact, portfolio, shop, blog };
+  return { identity, home, bio, contact, portfolio, shop, blog, customPages };
 }

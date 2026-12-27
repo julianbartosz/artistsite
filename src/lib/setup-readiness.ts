@@ -45,15 +45,55 @@ export function isSiteCustomizationComplete(content: SiteContentByPage): boolean
     content.identity.siteName !== defaults.identity.siteName
     || content.identity.tagline !== defaults.identity.tagline
     || Boolean(content.identity.logoImage)
-    || (['primaryColor', 'accentColor', 'fontPreset', 'cardStyle', 'spacingDensity', 'pageTone'] as const)
-      .some((key) => theme[key] !== defaultTheme[key]);
+    || Boolean(content.identity.announcement?.enabled)
+    || Boolean(content.identity.footerBanner?.enabled)
+    || (
+      [
+        'primaryColor',
+        'accentColor',
+        'fontPreset',
+        'headingFont',
+        'bodyFont',
+        'cardStyle',
+        'spacingDensity',
+        'pageTone',
+        'canvasColor',
+        'textColor',
+        'headingColorMode',
+        'headingStyle',
+        'headingScale',
+        'headingWeight',
+        'cardTitleFont',
+        'navStyle',
+        'imageShape',
+        'photoFrame',
+        'buttonStyle',
+        'cardChrome',
+        'cardAlign',
+        'motion',
+        'headerLayout',
+        'stickyHeader',
+        'headerTone',
+        'headerTextColor',
+        'footerLayout',
+        'footerTone',
+        'footerTextColor',
+        'sectionEdge',
+        'sectionEdgeColor',
+        'sectionEdgePlacement',
+      ] as const
+    ).some((key) => theme[key] !== defaultTheme[key]);
 
   const homeChanged =
     content.home.hero.titleLine1 !== defaults.home.hero.titleLine1
     || content.home.hero.subtitle !== defaults.home.hero.subtitle
+    || content.home.hero.surface !== defaults.home.hero.surface
+    || content.home.hero.showSection !== defaults.home.hero.showSection
     || content.home.layoutTemplate !== defaults.home.layoutTemplate;
 
-  return identityChanged || homeChanged;
+  const hasCustomPages = (content.customPages?.pages?.length ?? 0) > 0;
+
+  return identityChanged || homeChanged || hasCustomPages;
 }
 
 function isConfigured(settings: Map<string, 'configured' | 'not_set'> | undefined, key: string): boolean {

@@ -1,30 +1,24 @@
 import 'server-only';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import type { FontPreset } from '@/lib/site-content-shared';
+import {
+  resolveThemeFontIds,
+  type FontPreset,
+  type SiteFontChoice,
+  type SiteFontId,
+} from '@/lib/site-content-shared';
 
 type OgWeight = 400 | 600;
 type OgFont = { name: string; data: ArrayBuffer; weight: OgWeight; style: 'normal' };
 
 /** Satori cannot read woff2, so generated images use these woff copies of the site families. */
-const OG_FONT_FILES = {
-  sans: { name: 'Inter', files: { 400: 'inter-latin-400-normal.woff', 600: 'inter-latin-600-normal.woff' } },
-  serif: { name: 'Source Serif 4', files: { 400: 'source-serif-4-latin-400-normal.woff', 600: 'source-serif-4-latin-600-normal.woff' } },
-  display: { name: 'Fraunces', files: { 600: 'fraunces-latin-600-normal.woff' } },
-} as const;
-
-type OgFamily = keyof typeof OG_FONT_FILES;
-
-const HEADING_FAMILY: Record<FontPreset, OgFamily> = {
-  system: 'sans',
-  serif: 'serif',
-  editorial: 'display',
-};
-
-const BODY_FAMILY: Record<FontPreset, Exclude<OgFamily, 'display'>> = {
-  system: 'sans',
-  serif: 'serif',
-  editorial: 'sans',
+const OG_FONT_FILES: Record<SiteFontId, { name: string; files: { 400: string; 600: string } }> = {
+  inter: { name: 'Inter', files: { 400: 'inter-latin-400-normal.woff', 600: 'inter-latin-600-normal.woff' } },
+  'source-serif': { name: 'Source Serif 4', files: { 400: 'source-serif-4-latin-400-normal.woff', 600: 'source-serif-4-latin-600-normal.woff' } },
+  fraunces: { name: 'Fraunces', files: { 400: 'fraunces-latin-600-normal.woff', 600: 'fraunces-latin-600-normal.woff' } },
+  'dm-sans': { name: 'DM Sans', files: { 400: 'dm-sans-latin-400-normal.woff', 600: 'dm-sans-latin-600-normal.woff' } },
+  playfair: { name: 'Playfair Display', files: { 400: 'playfair-display-latin-600-normal.woff', 600: 'playfair-display-latin-600-normal.woff' } },
+  'space-grotesk': { name: 'Space Grotesk', files: { 400: 'space-grotesk-latin-600-normal.woff', 600: 'space-grotesk-latin-600-normal.woff' } },
 };
 
 const cache = new Map<string, Promise<ArrayBuffer>>();
@@ -41,16 +35,21 @@ function loadFile(file: string): Promise<ArrayBuffer> {
 }
 
 /** Headings render at 600 in the heading family; body text has 400 and 600 in the body family. */
-export async function brandImageFonts(preset: FontPreset): Promise<{ heading: string; body: string; fonts: OgFont[] }> {
-  const headingFamily = OG_FONT_FILES[HEADING_FAMILY[preset]];
-  const bodyFamily = OG_FONT_FILES[BODY_FAMILY[preset]];
+export async function brandImageFonts(
+  presetOrTheme: FontPreset | { fontPreset: FontPreset; headingFont?: SiteFontChoice; bodyFont?: SiteFontChoice },
+): Promise<{ heading: string; body: string; fonts: OgFont[] }> {
+  const { headingId, bodyId } = resolveThemeFontIds(
+    typeof presetOrTheme === 'string' ? { fontPreset: presetOrTheme } : presetOrTheme,
+  );
+  const headingFamily = OG_FONT_FILES[headingId];
+  const bodyFamily = OG_FONT_FILES[bodyId];
   const faces = new Map<string, { name: string; file: string; weight: OgWeight }>();
   for (const face of [
     { name: headingFamily.name, file: headingFamily.files[600], weight: 600 as const },
     { name: bodyFamily.name, file: bodyFamily.files[400], weight: 400 as const },
     { name: bodyFamily.name, file: bodyFamily.files[600], weight: 600 as const },
   ]) {
-    faces.set(face.file, face);
+    faces.set(`${face.name}:${face.weight}`, face);
   }
   const fonts = await Promise.all(
     Array.from(faces.values(), async ({ name, file, weight }) => ({ name, data: await loadFile(file), weight, style: 'normal' as const })),

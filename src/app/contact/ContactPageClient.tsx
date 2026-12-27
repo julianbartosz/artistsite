@@ -216,12 +216,12 @@ export default function ContactPageClient({
   const getFieldError = (field: string) => (touched[field] && errors[field] ? errors[field] : '');
 
   return (
-    <div className="min-h-screen bg-surface">
-      <section className="relative group bg-surface-muted section-space-tight">
+    <div className="min-h-screen bg-surface text-ink">
+      <section className="relative group bg-surface-muted border-b border-theme-border section-space-tight">
         <CmsEditAnchor targetKey="contact:header" />
         <div className="max-w-4xl mx-auto px-6 text-center">
-          <h1 className="text-4xl font-bold text-gray-900 mb-4">{pageContent.header.title}</h1>
-          <p className="text-lg text-gray-600 max-w-2xl mx-auto">{pageContent.header.subtitle}</p>
+          <h1 className="text-4xl font-bold text-heading mb-4">{pageContent.header.title}</h1>
+          <p className="text-lg text-ink-muted max-w-2xl mx-auto">{pageContent.header.subtitle}</p>
         </div>
       </section>
 
@@ -242,13 +242,13 @@ export default function ContactPageClient({
                   />
                 </div>
               )}
-              <h3 className="text-xl font-semibold text-gray-900 mb-2">{pageContent.sidebar.connectTitle}</h3>
-              <p className="text-gray-600">{pageContent.sidebar.connectText}</p>
+              <h3 className="text-xl font-semibold text-heading mb-2">{pageContent.sidebar.connectTitle}</h3>
+              <p className="text-ink-muted">{pageContent.sidebar.connectText}</p>
             </div>
 
-            <div className="bg-surface-muted rounded-lg p-5">
-              <h3 className="text-lg font-semibold text-gray-900 mb-3">{pageContent.sidebar.contactInfoTitle}</h3>
-              <div className="space-y-2 text-gray-700">
+            <div className="bg-surface-muted rounded-card border border-theme-border p-5">
+              <h3 className="text-lg font-semibold text-heading mb-3">{pageContent.sidebar.contactInfoTitle}</h3>
+              <div className="space-y-2 text-ink-muted">
                 {contactEmail ? (
                   <p>
                     <a href={`mailto:${contactEmail}`} className="text-primary underline-offset-2 hover:underline">
@@ -279,21 +279,21 @@ export default function ContactPageClient({
             </div>
 
             {htmlHasVisibleText(pageContent.sidebar.responseTimeHtml) && (
-            <details className="group/disclosure overflow-hidden rounded-lg border border-gray-200 bg-white">
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3.5 text-lg font-semibold text-gray-900 select-none transition-colors hover:bg-surface-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary [&::-webkit-details-marker]:hidden">
+            <details className="group/disclosure overflow-hidden rounded-card border border-theme-border bg-surface-elevated">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3.5 text-lg font-semibold text-heading select-none transition-colors hover:bg-surface-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary [&::-webkit-details-marker]:hidden">
                 <span>{pageContent.sidebar.responseTimeTitle}</span>
                 <ChevronDown
-                  className="h-4 w-4 shrink-0 text-gray-500 transition-transform duration-200 group-open/disclosure:rotate-180"
+                  className="h-4 w-4 shrink-0 text-ink-subtle transition-transform duration-200 group-open/disclosure:rotate-180"
                   aria-hidden="true"
                 />
               </summary>
-              <div className="prose prose-sm max-w-none border-t border-gray-100 px-4 pb-4 pt-3 text-gray-700" dangerouslySetInnerHTML={{ __html: pageContent.sidebar.responseTimeHtml }} />
+              <div className="prose prose-sm max-w-none border-t border-theme-border px-4 pb-4 pt-3 text-ink-muted [&_strong]:text-ink" dangerouslySetInnerHTML={{ __html: pageContent.sidebar.responseTimeHtml }} />
             </details>
             )}
 
             {(htmlHasVisibleText(pageContent.sidebar.commissionHtml) || commissionStatus !== 'open' || commissionNote) && (
-            <details className="group/disclosure overflow-hidden rounded-lg border border-gray-200 bg-white" open={commissionStatus !== 'open'}>
-              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3.5 text-lg font-semibold text-gray-900 select-none transition-colors hover:bg-surface-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary [&::-webkit-details-marker]:hidden">
+            <details className="group/disclosure overflow-hidden rounded-card border border-theme-border bg-surface-elevated" open={commissionStatus !== 'open'}>
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3.5 text-lg font-semibold text-heading select-none transition-colors hover:bg-surface-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary [&::-webkit-details-marker]:hidden">
                 <span className="flex items-center gap-2">
                   <span>{pageContent.sidebar.commissionTitle || 'Commissions'}</span>
                   <span
@@ -302,7 +302,7 @@ export default function ContactPageClient({
                         ? 'bg-emerald-50 text-emerald-700'
                         : commissionStatus === 'waitlist'
                           ? 'bg-amber-50 text-amber-800'
-                          : 'bg-gray-100 text-gray-600'
+                          : 'bg-surface-sunken text-ink-muted'
                     }`}
                   >
                     {commissionStatus === 'open'
@@ -313,21 +313,21 @@ export default function ContactPageClient({
                   </span>
                 </span>
                 <ChevronDown
-                  className="h-4 w-4 shrink-0 text-gray-500 transition-transform duration-200 group-open/disclosure:rotate-180"
+                  className="h-4 w-4 shrink-0 text-ink-subtle transition-transform duration-200 group-open/disclosure:rotate-180"
                   aria-hidden="true"
                 />
               </summary>
-              <div className="border-t border-gray-100 px-4 pb-4 pt-3 space-y-2 text-sm text-gray-700">
+              <div className="border-t border-theme-border px-4 pb-4 pt-3 space-y-2 text-sm text-ink-muted">
                 {commissionNote && (
-                  <p className="font-medium text-gray-900">{commissionNote}</p>
+                  <p className="font-medium text-ink">{commissionNote}</p>
                 )}
                 {commissionStatus === 'closed' ? (
-                  <p className="text-gray-600">
+                  <p className="text-ink-muted">
                     Custom commissions are currently closed. Check back soon or reach out for general inquiries.
                   </p>
                 ) : (
                   htmlHasVisibleText(pageContent.sidebar.commissionHtml) && (
-                    <div className="prose prose-sm max-w-none text-gray-700" dangerouslySetInnerHTML={{ __html: pageContent.sidebar.commissionHtml }} />
+                    <div className="prose prose-sm max-w-none text-ink-muted [&_strong]:text-ink" dangerouslySetInnerHTML={{ __html: pageContent.sidebar.commissionHtml }} />
                   )
                 )}
               </div>
@@ -336,7 +336,7 @@ export default function ContactPageClient({
           </aside>
 
           <div className="order-1 lg:order-none lg:col-start-1 lg:row-start-1">
-            <h2 className="text-2xl font-bold text-gray-900 mb-6">{pageContent.form.title}</h2>
+            <h2 className="text-2xl font-bold text-heading mb-6">{pageContent.form.title}</h2>
 
             {isWaitlistCommission ? (
               <div className="space-y-6">
@@ -429,7 +429,7 @@ export default function ContactPageClient({
 
               {inquiryOptions.length > 0 && (
               <div>
-                <label htmlFor="inquiryType" className="block text-sm font-medium text-gray-700 mb-2">
+                <label htmlFor="inquiryType" className="block text-sm font-medium text-ink mb-2">
                   {form.inquiryLabel}
                 </label>
                 <select
@@ -439,7 +439,7 @@ export default function ContactPageClient({
                   onChange={handleChange}
                   onBlur={() => handleBlur('inquiryType')}
                   className={`w-full px-4 py-3 border rounded-input focus:ring-2 focus:ring-primary transition-colors ${
-                    getFieldError('inquiryType') ? 'border-red-300 focus:border-red-500' : 'border-gray-300 focus:border-gray-900'
+                    getFieldError('inquiryType') ? 'border-red-300 focus:border-red-500' : 'border-theme-border focus:border-primary'
                   }`}
                 >
                   {inquiryOptions.map((option) => (
@@ -451,7 +451,7 @@ export default function ContactPageClient({
               )}
 
               <div>
-                <label htmlFor="name" className="block text-sm font-medium text-gray-700 mb-2">{form.nameLabel} *</label>
+                <label htmlFor="name" className="block text-sm font-medium text-ink mb-2">{form.nameLabel} *</label>
                 <input
                   type="text"
                   id="name"
@@ -460,7 +460,7 @@ export default function ContactPageClient({
                   onChange={handleChange}
                   onBlur={() => handleBlur('name')}
                   className={`w-full px-4 py-3 border rounded-input focus:ring-2 focus:ring-primary transition-colors ${
-                    getFieldError('name') ? 'border-red-300 focus:border-red-500' : 'border-gray-300 focus:border-gray-900'
+                    getFieldError('name') ? 'border-red-300 focus:border-red-500' : 'border-theme-border focus:border-primary'
                   }`}
                   placeholder={form.namePlaceholder}
                   aria-describedby={getFieldError('name') ? 'name-error' : undefined}
@@ -469,7 +469,7 @@ export default function ContactPageClient({
               </div>
 
               <div>
-                <label htmlFor="email" className="block text-sm font-medium text-gray-700 mb-2">{form.emailLabel} *</label>
+                <label htmlFor="email" className="block text-sm font-medium text-ink mb-2">{form.emailLabel} *</label>
                 <input
                   type="email"
                   id="email"
@@ -478,7 +478,7 @@ export default function ContactPageClient({
                   onChange={handleChange}
                   onBlur={() => handleBlur('email')}
                   className={`w-full px-4 py-3 border rounded-input focus:ring-2 focus:ring-primary transition-colors ${
-                    getFieldError('email') ? 'border-red-300 focus:border-red-500' : 'border-gray-300 focus:border-gray-900'
+                    getFieldError('email') ? 'border-red-300 focus:border-red-500' : 'border-theme-border focus:border-primary'
                   }`}
                   placeholder={form.emailPlaceholder}
                   aria-describedby={getFieldError('email') ? 'email-error' : undefined}
@@ -487,7 +487,7 @@ export default function ContactPageClient({
               </div>
 
               <div>
-                <label htmlFor="subject" className="block text-sm font-medium text-gray-700 mb-2">{form.subjectLabel} *</label>
+                <label htmlFor="subject" className="block text-sm font-medium text-ink mb-2">{form.subjectLabel} *</label>
                 <input
                   type="text"
                   id="subject"
@@ -496,7 +496,7 @@ export default function ContactPageClient({
                   onChange={handleChange}
                   onBlur={() => handleBlur('subject')}
                   className={`w-full px-4 py-3 border rounded-input focus:ring-2 focus:ring-primary transition-colors ${
-                    getFieldError('subject') ? 'border-red-300 focus:border-red-500' : 'border-gray-300 focus:border-gray-900'
+                    getFieldError('subject') ? 'border-red-300 focus:border-red-500' : 'border-theme-border focus:border-primary'
                   }`}
                   placeholder={form.subjectPlaceholder}
                   aria-describedby={getFieldError('subject') ? 'subject-error' : undefined}
@@ -506,16 +506,16 @@ export default function ContactPageClient({
 
               {showCommissionFields && (
                 <fieldset className="space-y-5">
-                  <legend className="text-sm font-semibold text-gray-900">
+                  <legend className="text-sm font-semibold text-heading">
                     Commission details
                   </legend>
-                  <p className="text-sm text-gray-600">
+                  <p className="text-sm text-ink-muted">
                     Required for commission requests. Use the message below for anything else.
                   </p>
 
                   <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
                     <div className="sm:col-span-2">
-                      <label htmlFor="commissionSizeMedium" className="block text-sm font-medium text-gray-700 mb-2">
+                      <label htmlFor="commissionSizeMedium" className="block text-sm font-medium text-ink mb-2">
                         Desired size and medium *
                       </label>
                       <input
@@ -526,7 +526,7 @@ export default function ContactPageClient({
                         onChange={handleChange}
                         onBlur={() => handleBlur('commissionSizeMedium')}
                         className={`w-full px-4 py-3 border rounded-input focus:ring-2 focus:ring-primary transition-colors ${
-                          getFieldError('commissionSizeMedium') ? 'border-red-300 focus:border-red-500' : 'border-gray-300 focus:border-gray-900'
+                          getFieldError('commissionSizeMedium') ? 'border-red-300 focus:border-red-500' : 'border-theme-border focus:border-primary'
                         }`}
                         placeholder='e.g. 24" × 36" oil on canvas'
                         aria-describedby={getFieldError('commissionSizeMedium') ? 'commissionSizeMedium-error' : undefined}
@@ -537,7 +537,7 @@ export default function ContactPageClient({
                     </div>
 
                     <div>
-                      <label htmlFor="commissionTimeline" className="block text-sm font-medium text-gray-700 mb-2">
+                      <label htmlFor="commissionTimeline" className="block text-sm font-medium text-ink mb-2">
                         Timeline and deadline *
                       </label>
                       <input
@@ -548,7 +548,7 @@ export default function ContactPageClient({
                         onChange={handleChange}
                         onBlur={() => handleBlur('commissionTimeline')}
                         className={`w-full px-4 py-3 border rounded-input focus:ring-2 focus:ring-primary transition-colors ${
-                          getFieldError('commissionTimeline') ? 'border-red-300 focus:border-red-500' : 'border-gray-300 focus:border-gray-900'
+                          getFieldError('commissionTimeline') ? 'border-red-300 focus:border-red-500' : 'border-theme-border focus:border-primary'
                         }`}
                         placeholder="e.g. Needed by June for a wedding gift"
                         aria-describedby={getFieldError('commissionTimeline') ? 'commissionTimeline-error' : undefined}
@@ -559,7 +559,7 @@ export default function ContactPageClient({
                     </div>
 
                     <div>
-                      <label htmlFor="commissionBudget" className="block text-sm font-medium text-gray-700 mb-2">
+                      <label htmlFor="commissionBudget" className="block text-sm font-medium text-ink mb-2">
                         Budget range *
                       </label>
                       <input
@@ -570,7 +570,7 @@ export default function ContactPageClient({
                         onChange={handleChange}
                         onBlur={() => handleBlur('commissionBudget')}
                         className={`w-full px-4 py-3 border rounded-input focus:ring-2 focus:ring-primary transition-colors ${
-                          getFieldError('commissionBudget') ? 'border-red-300 focus:border-red-500' : 'border-gray-300 focus:border-gray-900'
+                          getFieldError('commissionBudget') ? 'border-red-300 focus:border-red-500' : 'border-theme-border focus:border-primary'
                         }`}
                         placeholder="e.g. $2,000–$4,000"
                         aria-describedby={getFieldError('commissionBudget') ? 'commissionBudget-error' : undefined}
@@ -581,7 +581,7 @@ export default function ContactPageClient({
                     </div>
 
                     <div className="sm:col-span-2">
-                      <label htmlFor="commissionTheme" className="block text-sm font-medium text-gray-700 mb-2">
+                      <label htmlFor="commissionTheme" className="block text-sm font-medium text-ink mb-2">
                         Subject matter or theme *
                       </label>
                       <input
@@ -592,7 +592,7 @@ export default function ContactPageClient({
                         onChange={handleChange}
                         onBlur={() => handleBlur('commissionTheme')}
                         className={`w-full px-4 py-3 border rounded-input focus:ring-2 focus:ring-primary transition-colors ${
-                          getFieldError('commissionTheme') ? 'border-red-300 focus:border-red-500' : 'border-gray-300 focus:border-gray-900'
+                          getFieldError('commissionTheme') ? 'border-red-300 focus:border-red-500' : 'border-theme-border focus:border-primary'
                         }`}
                         placeholder="e.g. Abstract city nightscape with cool blues"
                         aria-describedby={getFieldError('commissionTheme') ? 'commissionTheme-error' : undefined}
@@ -606,9 +606,9 @@ export default function ContactPageClient({
               )}
 
               <div>
-                <label htmlFor="message" className="block text-sm font-medium text-gray-700 mb-2">
+                <label htmlFor="message" className="block text-sm font-medium text-ink mb-2">
                   {form.messageLabel} *
-                  <span className="text-gray-500 text-xs ml-2">({formData.message.length}/2000 characters)</span>
+                  <span className="text-ink-subtle text-xs ml-2">({formData.message.length}/2000 characters)</span>
                 </label>
                 <textarea
                   id="message"
@@ -618,7 +618,7 @@ export default function ContactPageClient({
                   onBlur={() => handleBlur('message')}
                   rows={showCommissionFields ? 5 : 6}
                   className={`w-full px-4 py-3 border rounded-input focus:ring-2 focus:ring-primary transition-colors resize-vertical ${
-                    getFieldError('message') ? 'border-red-300 focus:border-red-500' : 'border-gray-300 focus:border-gray-900'
+                    getFieldError('message') ? 'border-red-300 focus:border-red-500' : 'border-theme-border focus:border-primary'
                   }`}
                   placeholder={
                     showCommissionFields

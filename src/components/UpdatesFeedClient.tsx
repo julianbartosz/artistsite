@@ -82,7 +82,7 @@ export default function UpdatesFeedClient({
             const headline = post.format === 'short' ? (post.excerpt || post.title) : post.title;
             const quickLookAria = `${copy.quickLookLabel}: ${headline}`;
             return (
-              <div key={post.slug} className="group relative overflow-hidden rounded-xl bg-gray-100 card-surface">
+              <div key={post.slug} className="group relative overflow-hidden rounded-card bg-surface-sunken card-surface">
                 {post.media.length > 0 ? (
                   <PostMedia
                     items={post.media}
@@ -112,8 +112,8 @@ export default function UpdatesFeedClient({
                         />
                       </div>
                     ) : (
-                      <div className="flex aspect-square items-end bg-gray-200 p-4">
-                        <h2 className="text-lg font-semibold text-gray-900">{headline}</h2>
+                      <div className="flex aspect-square items-end bg-surface-muted p-4">
+                        <h2 className="text-lg font-semibold text-heading">{headline}</h2>
                       </div>
                     )}
                   </button>
@@ -123,7 +123,7 @@ export default function UpdatesFeedClient({
                 </div>
                 {post.featured && (
                   <div className="pointer-events-none absolute left-2 top-2 z-20">
-                    <span className="rounded bg-primary px-2 py-0.5 text-[10px] font-semibold uppercase text-white">{copy.featuredLabel}</span>
+                    <span className="rounded-button bg-primary px-2 py-0.5 text-[10px] font-semibold uppercase text-primary-ink">{copy.featuredLabel}</span>
                   </div>
                 )}
               </div>
@@ -142,8 +142,8 @@ export default function UpdatesFeedClient({
           const href = updatesPostPath(post.slug);
           const isShort = post.format === 'short';
           return (
-            <article key={post.slug} className="border-b border-gray-200 pb-8 last:border-b-0 last:pb-0">
-              <div className="mb-3 flex flex-wrap items-center gap-2 text-xs font-medium uppercase tracking-wide text-gray-500">
+            <article key={post.slug} className="border-b border-theme-border pb-8 last:border-b-0 last:pb-0">
+              <div className="mb-3 flex flex-wrap items-center gap-2 text-xs font-medium uppercase tracking-wide text-ink-subtle">
                 <span>{isShort ? copy.studioLabel : copy.journalLabel}</span>
                 {copy.showFeedDate && (
                   <time dateTime={post.publishedAt}>
@@ -155,7 +155,7 @@ export default function UpdatesFeedClient({
                 {post.visibility === 'private' && (
                   <span className="rounded-full bg-amber-100 px-2 py-0.5 text-amber-800">{copy.privateSectionTitle}</span>
                 )}
-                {post.processStage && <span className="rounded-full bg-gray-100 px-2 py-0.5 text-gray-700">{post.processStage}</span>}
+                {post.processStage && <span className="rounded-full bg-surface-muted px-2 py-0.5 text-ink-muted">{post.processStage}</span>}
               </div>
               {post.media.length > 0 && (
                 <div className="mb-4">
@@ -170,21 +170,21 @@ export default function UpdatesFeedClient({
                 </div>
               )}
               {post.pullQuote && (
-                <blockquote className="mb-4 border-l-4 border-primary/30 pl-4 text-lg italic text-gray-700">{post.pullQuote}</blockquote>
+                <blockquote className="mb-4 border-l-4 border-primary/35 pl-4 text-lg italic text-ink-muted">{post.pullQuote}</blockquote>
               )}
               {!isShort && (
-                <h2 className="text-2xl font-bold text-gray-900">
-                  <Link href={href} className="hover:text-gray-700">{post.title}</Link>
+                <h2 className="text-2xl font-bold text-heading">
+                  <Link href={href} className="hover:opacity-80 transition-opacity">{post.title}</Link>
                 </h2>
               )}
               {post.excerpt && (
-                <p className={`whitespace-pre-line text-gray-700 ${isShort ? 'text-base leading-relaxed' : 'mt-2'}`}>{post.excerpt}</p>
+                <p className={`whitespace-pre-line text-ink-muted ${isShort ? 'text-base leading-relaxed' : 'mt-2'}`}>{post.excerpt}</p>
               )}
-              {post.location && <p className="mt-2 text-sm text-gray-500">{post.location}</p>}
+              {post.location && <p className="mt-2 text-sm text-ink-subtle">{post.location}</p>}
               {copy.showFeedTags && post.tags && post.tags.length > 0 && (
                 <div className="mt-3 flex flex-wrap gap-2">
                   {post.tags.map((tag) => (
-                    <Link key={tag} href={updatesTagPath(tag)} className="rounded-full bg-gray-100 px-2 py-0.5 text-xs text-gray-700 hover:bg-gray-200">
+                    <Link key={tag} href={updatesTagPath(tag)} className="rounded-full bg-surface-muted border border-theme-border px-2.5 py-0.5 text-xs text-ink-muted hover:text-ink">
                       {tag}
                     </Link>
                   ))}
@@ -192,7 +192,7 @@ export default function UpdatesFeedClient({
               )}
               <div className="mt-4 -ml-3">
                 {engagementFor(post, (
-                  <Link href={href} className="tap-target-inline text-sm font-medium text-gray-900 hover:text-primary">
+                  <Link href={href} className="tap-target-inline text-sm font-medium text-heading hover:text-primary">
                     {isShort ? 'View post' : 'Read full post'} →
                   </Link>
                 ))}

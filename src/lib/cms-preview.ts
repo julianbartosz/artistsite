@@ -8,6 +8,8 @@ import {
   SITE_CONTENT_DEFAULTS,
   type BioPageContent,
   type ContactPageContent,
+  type CustomPageBlock,
+  type CustomPagesContent,
   type ShopPageContent,
   type SiteContentByPage,
   type SiteContentPage,
@@ -39,7 +41,26 @@ function deepMergePreview(base: unknown, override: unknown): unknown {
   return merged;
 }
 
-function sanitizePreviewHtml<T extends SiteContentPage>(page: T, parsed: SiteContentByPage[T]): SiteContentByPage[T] {
+function sanitizeCustomPageBlockHtml(block: CustomPageBlock): CustomPageBlock {
+  if (block.type === 'text') {
+    return { ...block, bodyHtml: sanitizeRichHtml(block.bodyHtml) };
+  }
+  if (block.type === 'split') {
+    return { ...block, bodyHtml: sanitizeRichHtml(block.bodyHtml) };
+  }
+  if (block.type === 'columns') {
+    return {
+      ...block,
+      items: block.items.map((item) => ({
+        ...item,
+        bodyHtml: sanitizeRichHtml(item.bodyHtml),
+      })),
+    };
+  }
+  return block;
+}
+
+export function sanitizeSiteContentHtmlFields<T extends SiteContentPage>(page: T, parsed: SiteContentByPage[T]): SiteContentByPage[T] {
   if (page === 'identity') {
     const identity = parsed as SiteContentByPage['identity'];
     return {
@@ -80,6 +101,16 @@ function sanitizePreviewHtml<T extends SiteContentPage>(page: T, parsed: SiteCon
     return {
       ...shop,
       successNextStepsHtml: sanitizeRichHtml(shop.successNextStepsHtml),
+    } as SiteContentByPage[T];
+  }
+  if (page === 'customPages') {
+    const customPages = parsed as CustomPagesContent;
+    return {
+      ...customPages,
+      pages: customPages.pages.map((customPage) => ({
+        ...customPage,
+        blocks: customPage.blocks.map(sanitizeCustomPageBlockHtml),
+      })),
     } as SiteContentByPage[T];
   }
   return parsed;
@@ -123,7 +154,7 @@ export function mergePreviewPageContent<T extends SiteContentPage>(
   try {
     const merged = deepMergePreview(deepMergePreview(defaults, persisted), draft);
     const parsed = schema.parse(merged) as SiteContentByPage[T];
-    return sanitizePreviewHtml(page, parsed);
+    return sanitizeSiteContentHtmlFields(page, parsed);
   } catch {
     return persisted;
   }

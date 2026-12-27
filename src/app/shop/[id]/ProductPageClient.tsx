@@ -100,7 +100,7 @@ export default function ProductPageClient({
       <AddToCartButton product={product} purchasable={purchasable} />
       <Link
         href={`/contact?subject=${encodeURIComponent(`Inquiry about ${product.title}`)}&inquiryType=purchase`}
-        className="w-full min-h-11 inline-flex items-center justify-center border border-gray-300 text-gray-700 py-3 px-6 rounded-button hover:bg-gray-50 transition-colors font-medium"
+        className="w-full min-h-11 inline-flex items-center justify-center border border-theme-border text-ink py-3 px-6 rounded-button hover:bg-surface-muted transition-colors font-medium"
       >
         Ask about this piece
       </Link>
@@ -108,24 +108,24 @@ export default function ProductPageClient({
   );
 
   return (
-    <div className="min-h-screen bg-surface">
+    <div className="min-h-screen bg-surface text-ink">
       <div className="max-w-7xl mx-auto page-x py-8 md:py-12">
         <nav className="mb-6 md:mb-8">
-          <ol className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-gray-500">
-            <li><Link href="/" className="hover:text-gray-700">Home</Link></li>
+          <ol className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-ink-subtle">
+            <li><Link href="/" className="hover:text-ink">Home</Link></li>
             <li>/</li>
-            <li><Link href="/shop" className="hover:text-gray-700">Shop</Link></li>
+            <li><Link href="/shop" className="hover:text-ink">Shop</Link></li>
             <li>/</li>
             <li>
               <Link
                 href={`/shop?category=${encodeURIComponent(product.category)}`}
-                className="capitalize hover:text-gray-700"
+                className="capitalize hover:text-ink"
               >
                 {categoryLabel}
               </Link>
             </li>
             <li>/</li>
-            <li className="text-gray-900">{product.title}</li>
+            <li className="text-ink">{product.title}</li>
           </ol>
         </nav>
 
@@ -150,12 +150,12 @@ export default function ProductPageClient({
             <div>
               <div className="flex items-start justify-between gap-4">
                 <div>
-                  <h1 className="text-3xl font-bold text-gray-900 mb-2">{product.title}</h1>
+                  <h1 className="text-3xl font-bold text-heading mb-2">{product.title}</h1>
                   {[product.medium, product.year].filter(Boolean).length > 0 && (
-                    <p className="text-lg text-gray-600">{[product.medium, product.year].filter(Boolean).join(' • ')}</p>
+                    <p className="text-lg text-ink-muted">{[product.medium, product.year].filter(Boolean).join(' • ')}</p>
                   )}
                   {product.dimensions.trim() && (
-                    <p className="text-gray-600">{product.dimensions}</p>
+                    <p className="text-ink-muted">{product.dimensions}</p>
                   )}
                 </div>
                 <WishlistButton productId={product.id} />
@@ -163,9 +163,9 @@ export default function ProductPageClient({
             </div>
 
             {/* Price and Availability */}
-            <div className="border-t border-b border-gray-200 py-6">
+            <div className="border-t border-b border-theme-border py-6">
               <div className="mb-4">
-                <span className="text-3xl font-bold text-gray-900">
+                <span className="text-3xl font-bold text-ink">
                   {formatPrice(product.price, product.currency)}
                 </span>
               </div>
@@ -199,8 +199,8 @@ export default function ProductPageClient({
             {/* Description */}
             {splitPlainParagraphs(product.description).length > 0 && (
               <div>
-                <h2 className="text-lg font-semibold text-gray-900 mb-3">Description</h2>
-                <div className="space-y-3 text-gray-700 leading-relaxed">
+                <h2 className="text-lg font-semibold text-heading mb-3">Description</h2>
+                <div className="space-y-3 text-ink-muted leading-relaxed">
                   {splitPlainParagraphs(product.description).map((paragraph, index) => (
                     <p key={index} className="whitespace-pre-line">{paragraph}</p>
                   ))}
@@ -210,39 +210,39 @@ export default function ProductPageClient({
 
             {/* Specifications */}
             <div>
-              <h2 className="text-lg font-semibold text-gray-900 mb-3">Specifications</h2>
+              <h2 className="text-lg font-semibold text-heading mb-3">Specifications</h2>
               <dl className="grid grid-cols-2 gap-4 text-sm">
                 {product.medium.trim() && (
                   <div>
-                    <dt className="text-gray-500">Medium</dt>
-                    <dd className="text-gray-900 font-medium">{product.medium}</dd>
+                    <dt className="text-ink-subtle">Medium</dt>
+                    <dd className="text-ink font-medium">{product.medium}</dd>
                   </div>
                 )}
                 {product.dimensions.trim() && (
                   <div>
-                    <dt className="text-gray-500">Dimensions</dt>
-                    <dd className="text-gray-900 font-medium">{product.dimensions}</dd>
+                    <dt className="text-ink-subtle">Dimensions</dt>
+                    <dd className="text-ink font-medium">{product.dimensions}</dd>
                   </div>
                 )}
                 <div>
-                  <dt className="text-gray-500">Year</dt>
-                  <dd className="text-gray-900 font-medium">{product.year}</dd>
+                  <dt className="text-ink-subtle">Year</dt>
+                  <dd className="text-ink font-medium">{product.year}</dd>
                 </div>
                 <div>
-                  <dt className="text-gray-500">Category</dt>
-                  <dd className="text-gray-900 font-medium capitalize">{categoryLabel}</dd>
+                  <dt className="text-ink-subtle">Category</dt>
+                  <dd className="text-ink font-medium capitalize">{categoryLabel}</dd>
                 </div>
                 <div>
-                  <dt className="text-gray-500">Signed</dt>
-                  <dd className="text-gray-900 font-medium">{product.specifications.signed ? 'Yes' : 'No'}</dd>
+                  <dt className="text-ink-subtle">Signed</dt>
+                  <dd className="text-ink font-medium">{product.specifications.signed ? 'Yes' : 'No'}</dd>
                 </div>
                 <div>
-                  <dt className="text-gray-500">Certificate</dt>
-                  <dd className="text-gray-900 font-medium">{product.specifications.certificate ? 'Included' : 'Not included'}</dd>
+                  <dt className="text-ink-subtle">Certificate</dt>
+                  <dd className="text-ink font-medium">{product.specifications.certificate ? 'Included' : 'Not included'}</dd>
                 </div>
                 <div>
-                  <dt className="text-gray-500">Framed</dt>
-                  <dd className="text-gray-900 font-medium">{product.specifications.framed ? 'Yes' : 'No'}</dd>
+                  <dt className="text-ink-subtle">Framed</dt>
+                  <dd className="text-ink font-medium">{product.specifications.framed ? 'Yes' : 'No'}</dd>
                 </div>
               </dl>
             </div>
@@ -251,29 +251,33 @@ export default function ProductPageClient({
             {(() => {
               const shippingInfo = describeProductShipping(product);
               return (
-                <div className="bg-surface-muted rounded-lg p-6">
-                  <h2 className="text-lg font-semibold text-gray-900 mb-3">Shipping</h2>
+                <div className="bg-surface-muted border border-theme-border rounded-card p-6">
+                  <h2 className="text-lg font-semibold text-heading mb-3">Shipping</h2>
                   <div className="space-y-2 text-sm">
                     {shippingInfo.isPickupOnly ? (
-                      <p className="font-medium text-gray-800">{shippingInfo.summary}</p>
+                      <p className="font-medium text-ink">{shippingInfo.summary}</p>
                     ) : (
                       <>
                         {shippingInfo.domesticLabel && (
                           <div className="flex justify-between">
-                            <span className="text-gray-600">US shipping:</span>
-                            <span className="font-medium">{shippingInfo.domesticLabel}</span>
+                            <span className="text-ink-muted">US shipping:</span>
+                            <span className="font-medium text-ink">{shippingInfo.domesticLabel}</span>
                           </div>
                         )}
                         <div className="flex justify-between">
-                          <span className="text-gray-600">International shipping:</span>
-                          <span className="font-medium">{shippingInfo.internationalLabel ?? 'Not available'}</span>
+                          <span className="text-ink-muted">International shipping:</span>
+                          <span className="font-medium text-ink">{shippingInfo.internationalLabel ?? 'Not available'}</span>
                         </div>
                       </>
                     )}
-                    <p className="text-gray-500 text-xs mt-3">
+                    <p className="text-ink-subtle text-xs mt-3">
                       {shippingInfo.isPickupOnly
                         ? 'Pickup or local delivery details are arranged directly with the studio after purchase.'
                         : 'Carefully packaged in the studio before shipping.'}
+                      {' '}
+                      <Link href="/shipping-returns" className="text-primary font-medium hover:underline underline-offset-4">
+                        Shipping, returns &amp; refunds →
+                      </Link>
                     </p>
                   </div>
                 </div>
@@ -283,12 +287,12 @@ export default function ProductPageClient({
             {/* Tags */}
             {product.tags.length > 0 && (
               <div>
-                <h2 className="text-lg font-semibold text-gray-900 mb-3">Tags</h2>
+                <h2 className="text-lg font-semibold text-heading mb-3">Tags</h2>
                 <div className="flex flex-wrap gap-2">
                   {product.tags.map((tag) => (
                     <span
                       key={tag}
-                      className="px-3 py-1 bg-gray-100 text-gray-700 rounded-full text-sm"
+                      className="px-3 py-1 bg-surface-muted border border-theme-border text-ink-muted rounded-full text-sm"
                     >
                       {tag}
                     </span>
@@ -302,7 +306,7 @@ export default function ProductPageClient({
         <div className="mt-12 md:mt-16">
           <ProductRecommendations
             productId={product.id}
-            className="border-t border-gray-200 pt-10 md:pt-12"
+            className="border-t border-theme-border pt-10 md:pt-12"
           />
         </div>
 
@@ -310,14 +314,14 @@ export default function ProductPageClient({
           <RecentlyViewed
             currentProductId={product.id}
             maxItems={6}
-            className="border-t border-gray-200 pt-10 md:pt-12"
+            className="border-t border-theme-border pt-10 md:pt-12"
           />
         </div>
 
         <div className="mt-10 md:mt-12 text-center">
           <Link
             href="/shop"
-            className="inline-flex items-center text-gray-600 hover:text-gray-900 transition-colors"
+            className="inline-flex items-center text-ink-muted hover:text-ink transition-colors"
           >
             ← Back to Shop
           </Link>

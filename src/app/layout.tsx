@@ -137,7 +137,19 @@ export default async function RootLayout({
   });
 
   return (
-    <html lang="en" className={siteFontVariables} style={themeStyle as React.CSSProperties}>
+    <html
+      lang="en"
+      className={siteFontVariables}
+      data-motion={siteShell.identity.theme.motion}
+      data-card-chrome={siteShell.identity.theme.cardChrome}
+      data-card-align={siteShell.identity.theme.cardAlign}
+      data-image-shape={siteShell.identity.theme.imageShape}
+      data-photo-frame={siteShell.identity.theme.photoFrame}
+      data-button-style={siteShell.identity.theme.buttonStyle}
+      data-heading-scale={siteShell.identity.theme.headingScale}
+      data-nav-style={siteShell.identity.theme.navStyle}
+      style={themeStyle as React.CSSProperties}
+    >
       <head>
         <StructuredData data={organizationSchema} />
         {/* Feed Links - RSS and Atom */}
@@ -171,12 +183,22 @@ export default async function RootLayout({
                     topBanner={cmsPreviewActive && !isPreview ? <CmsPreviewBanner /> : null}
                     previewOffsetClass={isPreview ? 'pt-12' : ''}
                     adminTools={<AdminPwaRegister />}
-                    header={<Header siteIdentity={siteShell.identity} />}
+                    header={(
+                      <Header
+                        siteIdentity={siteShell.identity}
+                        customPages={siteShell.customPages}
+                        includeDraftNav={cmsPreviewActive}
+                      />
+                    )}
                     footer={(
                       <Footer
                         siteIdentity={siteShell.identity}
+                        customPages={siteShell.customPages}
+                        includeDraftNav={cmsPreviewActive}
                         footerContent={siteShell.identity.footer}
                         contactEmail={siteShell.contactEmail}
+                        studioLocation={siteShell.studioLocation}
+                        instagramHandle={siteShell.instagramHandle}
                         socialUrls={siteShell.socialUrls}
                       />
                     )}

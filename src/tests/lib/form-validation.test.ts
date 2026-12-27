@@ -50,6 +50,21 @@ import {
   verifyUnsubscribeToken,
 } from '@/lib/newsletter-subscribers';
 import { extractEmailAddress, isResendSandboxSender } from '@/lib/email-shell';
+import {
+  deriveTicketTitle,
+  formatTicketCopySummary,
+  formatTicketNumber,
+  isSafeTicketUrl,
+  nextTicketSequence,
+  normalizeTicketKind,
+  normalizeTicketPriority,
+  normalizeTicketSource,
+  normalizeTicketStatus,
+  sanitizeTicketContextMeta,
+  validateTicketComment,
+  validateTicketCreateInput,
+  validateVisitorFeedbackInput,
+} from '@/lib/developer-tickets-shared';
 
 // Mock localStorage for rate limiting tests
 const localStorageMock = {
@@ -971,5 +986,121 @@ describe('studio content authoring & presentation defaults', () => {
     expect(canonicalCategoryStem('Canvases')).toBe('canvas');
     expect(canonicalCategoryStem('Oil')).toBe('oil');
     expect(canonicalCategoryStem('Prints')).toBe(canonicalCategoryStem('print'));
+  });
+});
+
+describe('developer tickets', () => {
+  it.each([
+    ['fix', 'fix'],
+    ['Improve', 'improve'],
+    ['bug', 'fix'],
+    ['', 'fix'],
+  ])('normalizes ticket kind %s to %s', (input, expected) => {
+    expect(normalizeTicketKind(input)).toBe(expected);
+  });
+
+  it.each([
+    ['urgent', 'urgent'],
+    ['URGENT', 'urgent'],
+    ['high', 'normal'],
+  ])('normalizes ticket priority %s to %s', (input, expected) => {
+    expect(normalizeTicketPriority(input)).toBe(expected);
+  });
+
+  it.each([
+    ['in progress', 'in_progress'],
+    ['in-progress', 'in_progress'],
+    ['resolved', 'resolved'],
+    ['done', 'open'],
+  ])('normalizes ticket status %s to %s', (input, expected) => {
+    expect(normalizeTicketStatus(input)).toBe(expected);
+  });
+
+  it.each([
+    ['/shop', true],
+    ['/admin?tab=pages', true],
+    ['https://example.com/work', true],
+    ['javascript:alert(1)', false],
+    ['//evil.example', false],
+    ['not a url', false],
+  ])('accepts safe ticket urls: %s', (input, expected) => {
+    expect(isSafeTicketUrl(input)).toBe(expected);
+  });
+
+  it('assigns sequential reference numbers from existing ids', () => {
+    expect(formatTicketNumber(1)).toBe('#0001');
+    expect(nextTicketSequence([])).toBe(1);
+    expect(nextTicketSequence(['T-0001', '#0007', 'JOB-12'])).toBe(8);
+  });
+
+  it('normalizes ticket source and derives clean titles when omitted', () => {
+    expect(normalizeTicketSource('visitor')).toBe('visitor');
+    expect(normalizeTicketSource('unknown')).toBe('artist');
+    expect(deriveTicketTitle('Checkout button did not respond on mobile. Tried twice.')).toBe(
+      'Checkout button did not respond on mobile.',
+    );
+  });
+
+  it('validates artist and visitor reports and formats developer copy summary', () => {
+    expect(validateTicketCreateInput({
+      description: 'On mobile the pay button stays disabled.',
+      kind: 'fix',
+      priority: 'urgent',
+      pageUrl: '/checkout',
+    })).toMatchObject({
+      title: 'On mobile the pay button stays disabled.',
+      kind: 'fix',
+      priority: 'urgent',
+      pageUrl: '/checkout',
+    });
+
+    expect(validateVisitorFeedbackInput({
+      description: 'Images take a long time to appear on the portfolio page.',
+      kind: 'improve',
+      pageUrl: '/portfolio',
+      reporterEmail: 'collector@example.com',
+      reporterName: 'Sam',
+    })).toMatchObject({
+      title: 'Images take a long time to appear on the portfolio page.',
+      kind: 'improve',
+      pageUrl: '/portfolio',
+      reporterEmail: 'collector@example.com',
+      reporterName: 'Sam',
+    });
+
+    expect(() => validateVisitorFeedbackInput({
+      description: 'Broken link on shop page.',
+      reporterEmail: 'not-an-email',
+    })).toThrow(/valid email/);
+    expect(() => validateTicketCreateInput({ title: 'Hi', description: 'Something broke on the homepage.' })).toThrow(/at least 3/);
+    expect(() => validateTicketCreateInput({ title: 'Need help', description: 'Hmm' })).toThrow(/Describe/);
+    expect(() => validateTicketCreateInput({
+      title: 'Need help',
+      description: 'Something broke on the homepage.',
+      pageUrl: 'javascript:alert(1)',
+    })).toThrow(/site path/);
+    expect(() => validateTicketComment('   ')).toThrow(/note/);
+    expect(sanitizeTicketContextMeta({ device: 'Mobile', viewport: '390×844' })).toEqual({
+      device: 'Mobile',
+      viewport: '390×844',
+    });
+    expect(formatTicketCopySummary({
+      id: 'id1',
+      ticketNumber: '#0003',
+      title: 'Checkout stuck',
+      description: 'Pay button disabled on iPhone.',
+      kind: 'fix',
+      priority: 'urgent',
+      status: 'open',
+      source: 'visitor',
+      pageUrl: '/checkout',
+      screenshotUrl: null,
+      reporterName: 'Sam',
+      createdByEmail: 'sam@example.com',
+      contextMeta: { device: 'Mobile', viewport: '390×844', browser: 'Safari' },
+      comments: [],
+      createdAt: '2026-12-26T00:00:00.000Z',
+      updatedAt: '2026-12-26T00:00:00.000Z',
+    })).toContain('Environment: Mobile · 390×844 · Safari');
   });
 });

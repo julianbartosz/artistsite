@@ -3,6 +3,7 @@ import Link from "next/link";
 import React from "react";
 import { getAllPosts } from "@/lib/markdown";
 import { resolveFeaturedArtworks } from "@/lib/portfolio";
+import { getAllProducts } from "@/lib/commerce-server";
 import { getSiteContent } from "@/lib/site-content";
 import { getPublicSiteShell } from "@/lib/public-site-shell";
 import { getSiteUrl } from "@/lib/config";
@@ -19,6 +20,8 @@ import {
   updatesPostPath,
   type HomePageContent,
   type HomeSectionKey,
+  type PortfolioPageContent,
+  type ShopPageContent,
 } from "@/lib/site-content-shared";
 import type { ArtworkPiece } from "@/lib/portfolio";
 import type { BlogPost } from "@/lib/markdown";
@@ -26,7 +29,8 @@ import { NewsletterSignup } from "@/components/NewsletterSignup";
 import CmsEditAnchor from "@/components/admin/CmsEditAnchor";
 import ImageCarousel from "@/components/ImageCarousel";
 import OptimizedImage from "@/components/OptimizedImage";
-import { artworkGalleryImages, collectImageGallery } from "@/lib/commerce";
+import { ShopProductCard } from "@/components/ProductCard";
+import { artworkGalleryImages, collectImageGallery, productGalleryImages, type Product } from "@/lib/commerce";
 
 export const dynamic = 'force-dynamic';
 
@@ -109,8 +113,8 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 /** Natural-width gallery CTA row: full-width tap targets on phones, balanced inline buttons on tablet/desktop. */
-function heroCtaLayoutClass(inlineHero: boolean): string {
-  return inlineHero
+function heroCtaLayoutClass(leftAligned: boolean): string {
+  return leftAligned
     ? 'flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3'
     : 'flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center sm:justify-center gap-3';
 }
@@ -118,13 +122,23 @@ function heroCtaLayoutClass(inlineHero: boolean): string {
 const primaryCtaClass = "btn-primary w-full sm:w-auto sm:min-w-[10rem] px-6 py-3 text-sm sm:text-base text-center whitespace-nowrap";
 const secondaryCtaClass = "btn-primary-outline w-full sm:w-auto sm:min-w-[10rem] px-6 py-3 text-sm sm:text-base text-center whitespace-nowrap";
 const backgroundSecondaryCtaClass = "inline-flex w-full sm:w-auto sm:min-w-[10rem] items-center justify-center border-2 border-white text-white px-6 py-3 rounded-button hover:bg-white hover:text-primary transition-colors font-medium text-sm sm:text-base text-center whitespace-nowrap";
+const brandPrimaryCtaClass = "inline-flex w-full sm:w-auto sm:min-w-[10rem] items-center justify-center border-2 border-transparent bg-primary-ink text-primary px-6 py-3 rounded-button hover:opacity-90 transition-opacity font-medium text-sm sm:text-base text-center whitespace-nowrap";
+const brandSecondaryCtaClass = "inline-flex w-full sm:w-auto sm:min-w-[10rem] items-center justify-center border-2 border-primary-ink text-primary-ink px-6 py-3 rounded-button hover:bg-primary-ink hover:text-primary transition-colors font-medium text-sm sm:text-base text-center whitespace-nowrap";
+
+const FEATURED_ASPECT_CLASS: Record<PortfolioPageContent['layout']['thumbAspect'], string> = {
+  square: 'aspect-square',
+  portrait: 'aspect-[4/5]',
+  landscape: 'aspect-[3/2]',
+  natural: '',
+};
 
 type HomeSectionContext = {
   home: HomePageContent;
   featuredArtworks: ArtworkPiece[];
+  featuredProducts: Product[];
   recentPosts: BlogPost[];
-  artworkImageFit: 'cover' | 'contain';
-  showPortfolioSoldBadge: boolean;
+  portfolioLayout: PortfolioPageContent['layout'];
+  shopLayout: ShopPageContent['layout'];
 };
 
 const HOME_EDIT_TARGETS: Partial<Record<HomeSectionKey, string>> = {
@@ -147,49 +161,90 @@ function wrapHomeSection(sectionKey: HomeSectionKey, node: React.ReactNode) {
 }
 
 function renderHomeSection(key: HomeSectionKey, ctx: HomeSectionContext) {
-  const { home, featuredArtworks, recentPosts, artworkImageFit, showPortfolioSoldBadge } = ctx;
-  const featuredFitClass = artworkImageFit === 'contain' ? 'object-contain' : 'object-cover';
+  const { home, featuredArtworks, featuredProducts, recentPosts, portfolioLayout, shopLayout } = ctx;
+  const featuredFitClass = portfolioLayout.imageFit === 'contain' ? 'object-contain' : 'object-cover';
+  const featuredAspectClass = FEATURED_ASPECT_CLASS[portfolioLayout.thumbAspect] ?? FEATURED_ASPECT_CLASS.square;
+  const isNaturalAspect = portfolioLayout.thumbAspect === 'natural';
 
   switch (key) {
-    case 'featured':
-      if (!home.featured.showSection || featuredArtworks.length === 0) return null;
+    case 'featured': {
+      if (!home.featured.showSection) return null;
+      const isShopSource = home.featured.source === 'shop';
+      if (isShopSource) {
+        if (featuredProducts.length === 0) return null;
+        return (
+          <section key="featured" className="section-space-tight bg-surface">
+            <div className="max-w-7xl mx-auto px-6">
+              <div className="text-center mb-10 md:mb-12">
+                <h2 className="text-3xl md:text-4xl font-bold text-heading mb-4">{home.featured.title}</h2>
+                {home.featured.description && (
+                  <p className="text-lg text-ink-muted max-w-2xl mx-auto">{home.featured.description}</p>
+                )}
+              </div>
+
+              <div className={`${gridColumnsClass(home.featured.columns)} mb-10`}>
+                {featuredProducts.map((product, index) => (
+                  <ShopProductCard
+                    key={product.id}
+                    product={product}
+                    priority={index < 3}
+                    layout={shopLayout}
+                  />
+                ))}
+              </div>
+
+              <div className="text-center">
+                <Link href="/shop" className="inline-flex items-center text-primary hover:opacity-80 font-medium text-lg">
+                  {home.featured.cta}
+                </Link>
+              </div>
+            </div>
+          </section>
+        );
+      }
+
+      if (featuredArtworks.length === 0) return null;
       return (
         <section key="featured" className="section-space-tight bg-surface">
           <div className="max-w-7xl mx-auto px-6">
             <div className="text-center mb-10 md:mb-12">
-              <h2 className="text-3xl md:text-4xl font-bold text-gray-900 mb-4">{home.featured.title}</h2>
-              <p className="text-lg text-gray-600 max-w-2xl mx-auto">{home.featured.description}</p>
+              <h2 className="text-3xl md:text-4xl font-bold text-heading mb-4">{home.featured.title}</h2>
+              {home.featured.description && (
+                <p className="text-lg text-ink-muted max-w-2xl mx-auto">{home.featured.description}</p>
+              )}
             </div>
 
             <div className={`${gridColumnsClass(home.featured.columns)} mb-10`}>
               {featuredArtworks.map((artwork) => {
                 const artworkHref = `/portfolio/${artwork.slug}`;
                 return (
-                  <article key={artwork.slug} className="group">
+                  <article key={artwork.slug} className="group motion-card brand-card brand-reveal overflow-hidden flex flex-col">
                     <ImageCarousel
                       images={artworkGalleryImages(artwork.images)}
                       alt={artwork.title}
                       href={artworkHref}
                       variantSize="md"
-                      className="relative mb-3 aspect-square overflow-hidden bg-gray-100"
-                      imageClassName={`${featuredFitClass} transition-transform duration-300 group-hover:scale-105 motion-reduce:transform-none`}
+                      hoverSwap
+                      naturalAspect={isNaturalAspect}
+                      className={`brand-card-media relative ${featuredAspectClass} overflow-hidden bg-surface-sunken`}
+                      imageClassName={`${featuredFitClass} motion-media motion-reduce:transform-none`}
                       sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
                     >
-                      {showPortfolioSoldBadge && !artwork.available && (
-                        <span className="pointer-events-none absolute right-3 top-3 z-20 bg-white/95 px-2 py-1 text-xs font-medium text-gray-900">
+                      {portfolioLayout.showSoldBadge && !artwork.available && (
+                        <span className="pointer-events-none absolute right-3 top-3 z-20 rounded-button bg-surface-elevated/95 px-2.5 py-1 text-xs font-medium text-ink shadow-sm">
                           Not available
                         </span>
                       )}
                     </ImageCarousel>
-                    <Link href={artworkHref} className="block">
-                      <h3 className="text-xl font-semibold text-gray-900 transition-colors group-hover:text-gray-700">
+                    <Link href={artworkHref} className="brand-card-body flex flex-col p-4">
+                      <h3 className="brand-card-title text-xl font-semibold text-heading transition-opacity group-hover:opacity-80">
                         {artwork.title}
                       </h3>
-                      <p className="mt-1 text-sm text-gray-600">
+                      <p className="mt-1 text-sm text-ink-muted">
                         {[artwork.medium, artwork.year].filter(Boolean).join(' · ')}
                       </p>
                       {home.featured.showDescriptions && (
-                        <p className="mt-2 text-gray-700 line-clamp-2">{artwork.description}</p>
+                        <p className="mt-2 text-ink-muted line-clamp-2">{artwork.description}</p>
                       )}
                     </Link>
                   </article>
@@ -205,6 +260,7 @@ function renderHomeSection(key: HomeSectionKey, ctx: HomeSectionContext) {
           </div>
         </section>
       );
+    }
 
     case 'about': {
       if (!home.about.showSection) return null;
@@ -216,9 +272,9 @@ function renderHomeSection(key: HomeSectionKey, ctx: HomeSectionContext) {
           <div className={`${hasStudioImage ? 'max-w-6xl' : 'max-w-2xl text-center'} mx-auto px-6`}>
             <div className={hasStudioImage ? 'grid grid-cols-1 lg:grid-cols-2 gap-10 lg:gap-16 items-center' : ''}>
               <div>
-                <h2 className="text-2xl md:text-3xl font-bold text-gray-900 mb-6">{home.about.title}</h2>
+                <h2 className="text-2xl md:text-3xl font-bold text-heading mb-6">{home.about.title}</h2>
                 {aboutParagraphs.length > 0 && (
-                  <div className="space-y-4 mb-8 text-base text-gray-700 leading-relaxed">
+                  <div className="space-y-4 mb-8 text-base text-ink-muted leading-relaxed">
                     {aboutParagraphs.map((paragraph, index) => (
                       <p key={index} className="whitespace-pre-line">{paragraph}</p>
                     ))}
@@ -231,7 +287,7 @@ function renderHomeSection(key: HomeSectionKey, ctx: HomeSectionContext) {
                 )}
               </div>
               {home.about.studioImage && (
-                <div className="relative aspect-square rounded-lg overflow-hidden bg-gray-200">
+                <div className="relative aspect-square rounded-card overflow-hidden bg-surface-sunken">
                   <OptimizedImage
                     src={home.about.studioImage}
                     alt="Artist studio"
@@ -254,8 +310,8 @@ function renderHomeSection(key: HomeSectionKey, ctx: HomeSectionContext) {
         <section key="blog" className="section-space-tight bg-surface">
           <div className="max-w-7xl mx-auto px-6">
             <div className="text-center mb-10 md:mb-12">
-              <h2 className="text-3xl md:text-4xl font-bold text-gray-900 mb-4">{home.blog.title}</h2>
-              <p className="text-lg text-gray-600 max-w-2xl mx-auto">{home.blog.description}</p>
+              <h2 className="text-3xl md:text-4xl font-bold text-heading mb-4">{home.blog.title}</h2>
+              <p className="text-lg text-ink-muted max-w-2xl mx-auto">{home.blog.description}</p>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8 mb-10">
@@ -271,9 +327,9 @@ function renderHomeSection(key: HomeSectionKey, ctx: HomeSectionContext) {
                 const postHref = updatesPostPath(post.slug);
 
                 return (
-                  <article key={post.slug} className="group bg-surface-muted rounded-lg overflow-hidden h-full hover:shadow-lg transition-shadow card-surface flex flex-col">
+                  <article key={post.slug} className="group motion-card brand-card overflow-hidden h-full flex flex-col">
                     {firstVideo ? (
-                      <Link href={postHref} className="block aspect-[4/3] overflow-hidden bg-gray-200">
+                      <Link href={postHref} className="brand-card-media block aspect-[4/3] overflow-hidden bg-surface-sunken">
                         <video src={firstVideo.url} className="h-full w-full object-cover" muted playsInline preload="metadata" />
                       </Link>
                     ) : gallery.length > 0 ? (
@@ -282,23 +338,24 @@ function renderHomeSection(key: HomeSectionKey, ctx: HomeSectionContext) {
                         alt={post.title}
                         href={postHref}
                         variantSize="md"
-                        className="relative aspect-[4/3] overflow-hidden bg-gray-200"
-                        imageClassName="object-cover"
+                        hoverSwap
+                        className="brand-card-media relative aspect-[4/3] overflow-hidden bg-surface-sunken"
+                        imageClassName="object-cover motion-media motion-reduce:transform-none"
                         sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
                       />
                     ) : null}
-                    <Link href={postHref} className="p-6 block flex-1">
-                      <time className="text-sm text-gray-500">
+                    <Link href={postHref} className="brand-card-body p-6 flex flex-col flex-1">
+                      <time className="text-sm text-ink-subtle">
                         {new Date(post.publishedAt).toLocaleDateString('en-US', {
                           year: 'numeric',
                           month: 'long',
                           day: 'numeric',
                         })}
                       </time>
-                      <h3 className="text-xl font-semibold text-gray-900 mb-3 mt-4 group-hover:text-gray-700 transition-colors">
+                      <h3 className="text-xl font-semibold text-heading mb-3 mt-4 group-hover:opacity-80 transition-opacity">
                         {post.format === 'short' ? (post.excerpt || post.title) : post.title}
                       </h3>
-                      {post.format !== 'short' && <p className="text-gray-700 leading-relaxed">{post.excerpt}</p>}
+                      {post.format !== 'short' && <p className="text-ink-muted leading-relaxed">{post.excerpt}</p>}
                     </Link>
                   </article>
                 );
@@ -317,10 +374,10 @@ function renderHomeSection(key: HomeSectionKey, ctx: HomeSectionContext) {
     case 'newsletter':
       if (!home.newsletter.showSection) return null;
       return (
-        <section key="newsletter" className="section-space-tight bg-surface border-t border-gray-200">
+        <section key="newsletter" className="section-space-tight bg-surface border-t border-theme-border">
           <div className="max-w-4xl mx-auto px-6 text-center">
-            <h2 className="text-3xl md:text-4xl font-bold text-gray-900 mb-4">{home.newsletter.title}</h2>
-            <p className="text-lg md:text-xl text-gray-600 mb-8 max-w-2xl mx-auto">
+            <h2 className="text-3xl md:text-4xl font-bold text-heading mb-4">{home.newsletter.title}</h2>
+            <p className="text-lg md:text-xl text-ink-muted mb-8 max-w-2xl mx-auto">
               {home.newsletter.description}
             </p>
             <NewsletterSignup
@@ -339,16 +396,56 @@ function renderHomeSection(key: HomeSectionKey, ctx: HomeSectionContext) {
 }
 
 export default async function Home() {
-  const [home, portfolio, siteShell, siteUrl] = await Promise.all([
+  const [home, portfolio, shop, siteShell, siteUrl] = await Promise.all([
     getSiteContent('home'),
     getSiteContent('portfolio'),
+    getSiteContent('shop'),
     getPublicSiteShell(),
     getSiteUrl(),
   ]);
-  const [recentPosts, featuredArtworks] = await Promise.all([
+  const [recentPosts, featuredArtworks, allProducts] = await Promise.all([
     getAllPosts().then((posts) => posts.slice(0, 3)),
     resolveFeaturedArtworks(home.featured),
+    home.featured.source === 'shop' || home.hero.surface === 'photo-strip'
+      ? getAllProducts()
+      : Promise.resolve([] as Product[]),
   ]);
+
+  const featuredProducts = (() => {
+    if (allProducts.length === 0) return [];
+    const flagged = allProducts.filter((product) => product.featured);
+    const pool = home.featured.selectionMode === 'latest' || flagged.length === 0 ? allProducts : flagged;
+    return pool.slice(0, home.featured.limit);
+  })();
+
+  const photoStripItems: Array<{ src: string; alt: string; href: string }> = [];
+  if (home.hero.surface === 'photo-strip') {
+    const productStrip = allProducts
+      .map((product) => ({
+        src: productGalleryImages(product)[0] ?? '',
+        alt: product.title,
+        href: `/shop/${product.id}`,
+      }))
+      .filter((entry) => Boolean(entry.src));
+    const artworkStrip = featuredArtworks
+      .map((artwork) => ({
+        src: artworkGalleryImages(artwork.images)[0] ?? '',
+        alt: artwork.title,
+        href: `/portfolio/${artwork.slug}`,
+      }))
+      .filter((entry) => Boolean(entry.src));
+    const sourceStrip = home.featured.source === 'shop'
+      ? [...productStrip, ...artworkStrip]
+      : [...artworkStrip, ...productStrip];
+    const seen = new Set<string>();
+    for (const item of sourceStrip) {
+      if (seen.has(item.src)) continue;
+      seen.add(item.src);
+      photoStripItems.push(item);
+      if (photoStripItems.length === 4) break;
+    }
+  }
+
   const webSiteSchema = generateWebSiteSchema({
     name: siteShell.identity.siteName,
     alternateNames: deriveSiteAlternateNames(siteUrl, siteShell.socialUrls),
@@ -358,20 +455,43 @@ export default async function Home() {
 
   const ctas = homeHeroCtas(home);
   const portraitImage = home.hero.portraitImage;
-  const isBackgroundHero = home.hero.imagePlacement === 'background' && Boolean(portraitImage);
-  const isInlineHero = home.hero.imagePlacement === 'inline' && Boolean(portraitImage);
-  const isBadgeHero = home.hero.imagePlacement === 'badge' && Boolean(portraitImage);
+  const heroSurface = home.hero.surface ?? 'tinted';
+  const heroAlign = home.hero.align ?? 'center';
+  const isPhotoStripHero = heroSurface === 'photo-strip' && photoStripItems.length > 0;
+  const isBrandHero = heroSurface === 'brand';
+  const isBackgroundHero = !isPhotoStripHero && home.hero.imagePlacement === 'background' && Boolean(portraitImage);
+  const isInlineHero = !isPhotoStripHero && home.hero.imagePlacement === 'inline' && Boolean(portraitImage);
+  const isBadgeHero = !isPhotoStripHero && home.hero.imagePlacement === 'badge' && Boolean(portraitImage);
+  const isLeftAligned = isInlineHero || heroAlign === 'left';
   const heroHeightClass = homeHeroHeightClass(home.hero.height, { isBackground: isBackgroundHero });
-  const heroTextClass = isBackgroundHero ? 'text-white' : 'text-gray-900';
-  const heroSubtitleClass = isBackgroundHero ? 'text-gray-100' : 'text-gray-700';
-  const heroAccentClass = isBackgroundHero ? 'text-gray-200' : 'text-accent';
+  const heroSectionSurfaceClass = isBackgroundHero || isBrandHero
+    ? 'bg-primary'
+    : heroSurface === 'canvas' || isPhotoStripHero
+      ? 'bg-surface'
+      : 'bg-gradient-to-br from-surface-muted to-surface-sunken';
+  const heroTextClass = isBackgroundHero
+    ? 'text-white'
+    : isBrandHero
+      ? 'text-primary-ink'
+      : 'text-heading';
+  const heroSubtitleClass = isBackgroundHero
+    ? 'text-gray-100'
+    : isBrandHero
+      ? 'text-primary-ink/85'
+      : 'text-ink-muted';
+  const heroAccentClass = isBackgroundHero
+    ? 'text-gray-200'
+    : isBrandHero
+      ? 'text-primary-ink/90'
+      : 'text-accent';
   const { beforeHero, afterHero } = resolveHomeSectionRenderPlan(home);
   const sectionContext: HomeSectionContext = {
     home,
     featuredArtworks,
+    featuredProducts,
     recentPosts,
-    artworkImageFit: portfolio.layout.imageFit,
-    showPortfolioSoldBadge: portfolio.layout.showSoldBadge,
+    portfolioLayout: portfolio.layout,
+    shopLayout: shop.layout,
   };
 
   return (
@@ -383,57 +503,126 @@ export default async function Home() {
         </React.Fragment>
       ))}
 
-      <section className={`relative group flex items-center justify-center overflow-hidden ${isBackgroundHero ? 'bg-primary' : 'bg-gradient-to-br from-surface-muted to-surface-sunken'} ${heroHeightClass}`}>
-        <CmsEditAnchor targetKey="home:hero" />
-        {isBackgroundHero && portraitImage && (
-          <>
-            <OptimizedImage src={portraitImage} alt="" variantSize="lg" fill className={`object-cover ${homeHeroImagePositionClass(home.hero.imageFocus)}`} sizes="100vw" priority />
-            <div className="absolute inset-0 bg-black/50" />
-          </>
-        )}
-        <div className={`relative z-10 max-w-5xl mx-auto px-6 ${isInlineHero ? 'grid grid-cols-1 md:grid-cols-2 gap-10 items-center' : 'text-center'}`}>
-          {isInlineHero && portraitImage && (
-            <div className="relative mx-auto w-40 h-40 md:w-full md:h-auto md:aspect-[4/5] rounded-full md:rounded-lg overflow-hidden shadow-xl">
-              <OptimizedImage
-                src={portraitImage}
-                alt="Artist portrait"
-                variantSize="lg"
-                fill
-                className="object-cover"
-                sizes="(max-width: 768px) 160px, 50vw"
-                priority
-              />
-            </div>
-          )}
-          <div>
-            <h1 className={`text-4xl md:text-7xl font-bold mb-6 ${heroTextClass}`}>
-              {home.hero.titleLine1}<br />
-              <span className={heroAccentClass}>{home.hero.titleLine2}</span>
-            </h1>
-            <p className={`text-lg md:text-2xl mb-8 max-w-2xl ${isInlineHero ? '' : 'mx-auto'} ${heroSubtitleClass}`}>
-              {home.hero.subtitle}
-            </p>
-            <div className={heroCtaLayoutClass(isInlineHero)}>
-              {ctas.map((cta) => (
+      {home.hero.showSection !== false && (
+        isPhotoStripHero ? (
+          <section className="relative group bg-surface overflow-hidden">
+            <CmsEditAnchor targetKey="home:hero" />
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-0">
+              {photoStripItems.map((item) => (
                 <Link
-                  key={cta.key}
-                  href={cta.href}
-                  className={cta.variant === 'primary'
-                    ? primaryCtaClass
-                    : (isBackgroundHero ? backgroundSecondaryCtaClass : secondaryCtaClass)}
+                  key={item.href}
+                  href={item.href}
+                  className="group/tile relative aspect-[4/5] sm:aspect-[3/4] overflow-hidden bg-surface-sunken"
                 >
-                  {cta.label}
+                  <OptimizedImage
+                    src={item.src}
+                    alt={item.alt}
+                    variantSize="md"
+                    fill
+                    className="object-cover motion-media motion-reduce:transform-none group-hover/tile:scale-105"
+                    sizes="(max-width: 1024px) 50vw, 25vw"
+                    priority
+                  />
                 </Link>
               ))}
             </div>
-            {isBadgeHero && portraitImage && (
-              <div className="relative mt-8 mx-auto w-24 h-24 rounded-full overflow-hidden border-4 border-white shadow-xl">
-                <OptimizedImage src={portraitImage} alt="Artist portrait" variantSize="thumb" fill className="object-cover" sizes="96px" priority />
+            {(home.hero.titleLine1.trim() || home.hero.titleLine2.trim() || home.hero.subtitle.trim()) && (
+              <div className={`max-w-5xl mx-auto px-6 section-space-tight ${isLeftAligned ? 'text-left' : 'text-center'}`}>
+                {(home.hero.titleLine1.trim() || home.hero.titleLine2.trim()) && (
+                  <h1 className="text-4xl md:text-6xl font-bold mb-4 text-heading">
+                    {home.hero.titleLine1}
+                    {home.hero.titleLine2.trim() ? (
+                      <>
+                        <br />
+                        <span className="text-accent">{home.hero.titleLine2}</span>
+                      </>
+                    ) : null}
+                  </h1>
+                )}
+                {home.hero.subtitle && (
+                  <p className={`text-lg md:text-2xl mb-7 max-w-2xl text-ink-muted ${isLeftAligned ? '' : 'mx-auto'}`}>
+                    {home.hero.subtitle}
+                  </p>
+                )}
+                <div className={heroCtaLayoutClass(isLeftAligned)}>
+                  {ctas.map((cta) => (
+                    <Link
+                      key={cta.key}
+                      href={cta.href}
+                      className={cta.variant === 'primary' ? primaryCtaClass : secondaryCtaClass}
+                    >
+                      {cta.label}
+                    </Link>
+                  ))}
+                </div>
               </div>
             )}
-          </div>
-        </div>
-      </section>
+          </section>
+        ) : (
+          <section className={`relative group flex items-center justify-center overflow-hidden ${heroSectionSurfaceClass} ${heroHeightClass}`}>
+            <CmsEditAnchor targetKey="home:hero" />
+            {isBackgroundHero && portraitImage && (
+              <>
+                <OptimizedImage src={portraitImage} alt="" variantSize="lg" fill className={`object-cover ${homeHeroImagePositionClass(home.hero.imageFocus)}`} sizes="100vw" priority />
+                <div className="absolute inset-0 bg-black/50" />
+              </>
+            )}
+            <div className={`relative z-10 w-full max-w-5xl mx-auto px-6 ${isInlineHero ? 'grid grid-cols-1 md:grid-cols-2 gap-10 items-center' : isLeftAligned ? 'text-left' : 'text-center'}`}>
+              {isInlineHero && portraitImage && (
+                <div className="brand-card-media relative mx-auto w-40 h-40 md:w-full md:h-auto md:aspect-[4/5] rounded-full md:rounded-card overflow-hidden shadow-xl">
+                  <OptimizedImage
+                    src={portraitImage}
+                    alt="Artist portrait"
+                    variantSize="lg"
+                    fill
+                    className="object-cover"
+                    sizes="(max-width: 768px) 160px, 50vw"
+                    priority
+                  />
+                </div>
+              )}
+              <div>
+                <h1 className={`text-4xl md:text-7xl font-bold mb-6 ${heroTextClass}`}>
+                  {home.hero.titleLine1}
+                  {home.hero.titleLine2.trim() ? (
+                    <>
+                      <br />
+                      <span className={heroAccentClass}>{home.hero.titleLine2}</span>
+                    </>
+                  ) : null}
+                </h1>
+                {home.hero.subtitle && (
+                  <p className={`text-lg md:text-2xl mb-8 max-w-2xl ${isLeftAligned ? '' : 'mx-auto'} ${heroSubtitleClass}`}>
+                    {home.hero.subtitle}
+                  </p>
+                )}
+                <div className={heroCtaLayoutClass(isLeftAligned)}>
+                  {ctas.map((cta) => (
+                    <Link
+                      key={cta.key}
+                      href={cta.href}
+                      className={
+                        isBrandHero && !isBackgroundHero
+                          ? (cta.variant === 'primary' ? brandPrimaryCtaClass : brandSecondaryCtaClass)
+                          : cta.variant === 'primary'
+                            ? primaryCtaClass
+                            : (isBackgroundHero ? backgroundSecondaryCtaClass : secondaryCtaClass)
+                      }
+                    >
+                      {cta.label}
+                    </Link>
+                  ))}
+                </div>
+                {isBadgeHero && portraitImage && (
+                  <div className={`relative mt-8 ${isLeftAligned ? '' : 'mx-auto'} w-24 h-24 rounded-full overflow-hidden border-4 border-white shadow-xl`}>
+                    <OptimizedImage src={portraitImage} alt="Artist portrait" variantSize="thumb" fill className="object-cover" sizes="96px" priority />
+                  </div>
+                )}
+              </div>
+            </div>
+          </section>
+        )
+      )}
 
       {afterHero.map((sectionKey) => (
         <React.Fragment key={sectionKey}>

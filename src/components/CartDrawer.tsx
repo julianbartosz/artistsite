@@ -39,26 +39,26 @@ export function CartDrawer() {
   return (
     <>
       <div
-        className="fixed inset-0 bg-black bg-opacity-50 z-40"
+        className="fixed inset-0 bg-black/50 z-[60]"
         onClick={closeCart}
         aria-hidden="true"
       />
 
       <div
-        className="fixed right-0 top-0 h-full w-full max-w-sm sm:max-w-md bg-surface shadow-xl z-50 transition-transform duration-300 ease-out"
+        className="fixed right-0 top-0 h-full w-full max-w-sm sm:max-w-md bg-surface-elevated text-ink shadow-xl z-[70] transition-transform duration-300 ease-out"
         role="dialog"
         aria-modal="true"
         aria-label="Shopping cart"
       >
         <div className="flex flex-col h-full">
-          <div className="flex items-center justify-between p-4 sm:p-6 border-b border-gray-200">
-            <h2 className="text-lg font-semibold text-gray-900">
+          <div className="flex items-center justify-between p-4 sm:p-6 border-b border-theme-border">
+            <h2 className="text-lg font-semibold text-ink">
               Shopping Cart ({state.itemCount})
             </h2>
             <button
               type="button"
               onClick={closeCart}
-              className="tap-target rounded-lg hover:bg-gray-100 transition-colors"
+              className="tap-target rounded-lg text-ink-muted hover:text-ink hover:bg-surface-muted transition-colors"
               aria-label="Close cart"
             >
               <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -70,10 +70,10 @@ export function CartDrawer() {
           <div className="flex-1 overflow-y-auto p-4 sm:p-6">
             {state.items.length === 0 ? (
               <div className="text-center py-8">
-                <svg className="mx-auto h-12 w-12 text-gray-400 mb-4" fill="none" stroke="currentColor" viewBox="0 0 48 48" aria-hidden="true">
+                <svg className="mx-auto h-12 w-12 text-ink-muted/60 mb-4" fill="none" stroke="currentColor" viewBox="0 0 48 48" aria-hidden="true">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 11V7a4 4 0 018 0v4M5 9h38l-2 13H7L5 9z" />
                 </svg>
-                <p className="text-gray-500 mb-4">Your cart is empty</p>
+                <p className="text-ink-muted mb-4">Your cart is empty</p>
                 <Link
                   href="/shop"
                   onClick={closeCart}
@@ -100,12 +100,12 @@ export function CartDrawer() {
           </div>
 
           {state.items.length > 0 && (
-            <div className="border-t border-gray-200 p-4 sm:p-6 space-y-4 safe-area-bottom">
-              <div className="flex justify-between items-center text-lg font-semibold">
+            <div className="border-t border-theme-border p-4 sm:p-6 space-y-4 safe-area-bottom">
+              <div className="flex justify-between items-center text-lg font-semibold text-ink">
                 <span>Total:</span>
                 <span>{formatPrice(state.total)}</span>
               </div>
-              <p className="text-sm text-gray-500">
+              <p className="text-sm text-ink-muted">
                 Shipping and taxes calculated at checkout
               </p>
               <div className="space-y-2">
@@ -120,7 +120,7 @@ export function CartDrawer() {
                 <Link
                   href="/shop"
                   onClick={closeCart}
-                  className="w-full min-h-11 inline-flex items-center justify-center border border-gray-300 text-gray-700 py-3 px-4 rounded-lg hover:bg-gray-50 transition-colors font-medium"
+                  className="w-full min-h-11 inline-flex items-center justify-center border border-theme-border text-ink py-3 px-4 rounded-button hover:bg-surface-muted transition-colors font-medium"
                 >
                   Continue Shopping
                 </Link>
@@ -145,8 +145,8 @@ function CartItemCard({
   const { product, quantity, variant } = item;
 
   return (
-    <div className="flex gap-4 p-4 border border-gray-200 rounded-lg">
-      <div className="relative w-20 h-20 bg-gray-100 rounded-lg overflow-hidden flex-shrink-0">
+    <div className="flex gap-4 p-4 border border-theme-border rounded-card bg-surface">
+      <div className="relative w-20 h-20 bg-surface-muted rounded-lg overflow-hidden flex-shrink-0">
         <ProductImage
           product={product}
           fill
@@ -156,14 +156,14 @@ function CartItemCard({
       </div>
 
       <div className="flex-1 min-w-0">
-        <h3 className="font-medium text-gray-900 text-sm mb-1 truncate">
+        <h3 className="font-medium text-ink text-sm mb-1 truncate">
           {product.title}
         </h3>
-        <p className="text-xs text-gray-500 mb-1">{product.medium}</p>
-        <p className="text-xs text-gray-500 mb-2">{product.dimensions}</p>
+        <p className="text-xs text-ink-muted mb-1">{product.medium}</p>
+        <p className="text-xs text-ink-muted mb-2">{product.dimensions}</p>
 
         {variant && (
-          <div className="text-xs text-gray-600 mb-2">
+          <div className="text-xs text-ink-muted mb-2">
             {variant.framing && <p>Framing: {variant.framing.name}</p>}
             {variant.size && <p>Size: {variant.size.name}</p>}
             {variant.material && <p>Material: {variant.material.name}</p>}
@@ -171,11 +171,11 @@ function CartItemCard({
         )}
 
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center border border-gray-300 rounded">
+          <div className="flex items-center border border-theme-border rounded-button overflow-hidden">
             <button
               type="button"
               onClick={() => onUpdateQuantity(quantity - 1)}
-              className="tap-target rounded-l hover:bg-gray-100 transition-colors disabled:opacity-40"
+              className="tap-target rounded-l text-ink hover:bg-surface-muted transition-colors disabled:opacity-40"
               disabled={quantity <= 1}
               aria-label="Decrease quantity"
             >
@@ -183,11 +183,11 @@ function CartItemCard({
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M20 12H4" />
               </svg>
             </button>
-            <span className="min-w-[2.5rem] text-center text-sm font-medium">{quantity}</span>
+            <span className="min-w-[2.5rem] text-center text-sm font-medium text-ink">{quantity}</span>
             <button
               type="button"
               onClick={() => onUpdateQuantity(quantity + 1)}
-              className="tap-target rounded-r hover:bg-gray-100 transition-colors"
+              className="tap-target rounded-r text-ink hover:bg-surface-muted transition-colors"
               aria-label="Increase quantity"
             >
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -199,7 +199,7 @@ function CartItemCard({
           <button
             type="button"
             onClick={onRemove}
-            className="tap-target text-red-600 hover:text-red-800 transition-colors"
+            className="tap-target text-red-500 hover:text-red-400 transition-colors"
             aria-label="Remove item"
           >
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
@@ -210,9 +210,9 @@ function CartItemCard({
       </div>
 
       <div className="text-right flex-shrink-0">
-        <p className="font-medium text-gray-900">{formatPrice(cartItemLineTotal(item))}</p>
+        <p className="font-medium text-ink">{formatPrice(cartItemLineTotal(item))}</p>
         {quantity > 1 && (
-          <p className="text-xs text-gray-500">{formatPrice(item.totalPrice)} each</p>
+          <p className="text-xs text-ink-muted">{formatPrice(item.totalPrice)} each</p>
         )}
       </div>
     </div>

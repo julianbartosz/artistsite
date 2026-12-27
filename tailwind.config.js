@@ -13,13 +13,26 @@ module.exports = {
         primary: {
           DEFAULT: 'rgb(var(--color-primary-rgb) / <alpha-value>)',
           hover: 'rgb(var(--color-primary-hover-rgb) / <alpha-value>)',
+          ink: 'rgb(var(--color-primary-ink-rgb) / <alpha-value>)',
         },
         accent: 'rgb(var(--color-accent-rgb) / <alpha-value>)',
+        heading: 'rgb(var(--color-heading-rgb) / <alpha-value>)',
+        ink: {
+          DEFAULT: 'rgb(var(--color-ink-rgb) / <alpha-value>)',
+          muted: 'rgb(var(--color-ink-muted-rgb) / <alpha-value>)',
+          subtle: 'rgb(var(--color-ink-subtle-rgb) / <alpha-value>)',
+        },
         surface: {
           DEFAULT: 'rgb(var(--surface-page-rgb) / <alpha-value>)',
           muted: 'rgb(var(--surface-muted-rgb) / <alpha-value>)',
           sunken: 'rgb(var(--surface-sunken-rgb) / <alpha-value>)',
+          elevated: 'rgb(var(--surface-elevated-rgb) / <alpha-value>)',
         },
+        'theme-border': 'rgb(var(--color-border-rgb) / <alpha-value>)',
+        'header-bg': 'rgb(var(--header-bg-rgb) / <alpha-value>)',
+        'header-ink': 'rgb(var(--header-ink-rgb) / <alpha-value>)',
+        'footer-bg': 'rgb(var(--footer-bg-rgb) / <alpha-value>)',
+        'footer-ink': 'rgb(var(--footer-ink-rgb) / <alpha-value>)',
       },
       borderRadius: {
         button: 'var(--radius-button)',
@@ -35,20 +48,18 @@ module.exports = {
         DEFAULT: {
           css: {
             maxWidth: 'none',
-            color: '#374151',
+            color: 'var(--color-ink-muted)',
             'h1, h2, h3, h4': {
               fontFamily: 'var(--font-heading)',
+              color: 'var(--color-heading)',
             },
             h1: {
-              color: '#111827',
               fontWeight: '700',
             },
             h2: {
-              color: '#111827',
               fontWeight: '600',
             },
             h3: {
-              color: '#111827',
               fontWeight: '600',
             },
             'code::before': {
@@ -75,7 +86,7 @@ module.exports = {
               borderLeftColor: 'var(--color-primary)',
               borderLeftWidth: '4px',
               fontStyle: 'italic',
-              color: '#4b5563',
+              color: 'var(--color-ink-muted)',
             },
             a: {
               color: 'var(--color-primary)',
@@ -88,7 +99,7 @@ module.exports = {
               },
             },
             strong: {
-              color: '#111827',
+              color: 'var(--color-ink)',
             },
           },
         },

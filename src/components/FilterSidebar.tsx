@@ -254,12 +254,12 @@ export function FilterSidebar({
   const renderFilterPanel = (includeMobileSort: boolean) => (
     <>
       <div className="flex items-center justify-between mb-6">
-        <h3 className="text-lg font-semibold text-gray-900">Filters</h3>
+        <h3 className="text-lg font-semibold text-heading">Filters</h3>
         {activeFilterCount > 0 && (
           <button
             type="button"
             onClick={clearAllFilters}
-            className="text-sm text-gray-700 hover:text-gray-900 flex items-center gap-1"
+            className="text-sm text-ink-muted hover:text-ink flex items-center gap-1"
           >
             <XMarkIcon className="h-4 w-4" />
             <span>Clear all ({activeFilterCount})</span>
@@ -268,15 +268,15 @@ export function FilterSidebar({
       </div>
 
       {includeMobileSort && sortOptions && sortOptions.length > 0 && onSortChange && (
-        <div className="mb-6 border-b border-gray-200 pb-6">
-          <label htmlFor="shop-sort-sheet" className="mb-2 block text-sm font-medium text-gray-900">
+        <div className="mb-6 border-b border-theme-border pb-6">
+          <label htmlFor="shop-sort-sheet" className="mb-2 block text-sm font-medium text-ink">
             Sort by
           </label>
           <select
             id="shop-sort-sheet"
             value={currentSort || 'relevance'}
             onChange={(event) => onSortChange(event.target.value as SortOption)}
-            className="min-h-11 w-full rounded-md border border-gray-300 bg-surface px-3 text-sm text-gray-900"
+            className="min-h-11 w-full rounded-input border border-theme-border bg-surface-elevated px-3 text-sm text-ink"
           >
             {sortOptions.map((option) => (
               <option key={option.value} value={option.value}>{option.label}</option>
@@ -298,9 +298,9 @@ export function FilterSidebar({
                 type="checkbox"
                 checked={filters.categories?.includes(category) || false}
                 onChange={(e) => handleCategoryChange(category, e.target.checked)}
-                className="h-4 w-4 text-gray-900 rounded border-gray-300 focus:ring-gray-500"
+                className="h-4 w-4 text-primary rounded border-theme-border focus:ring-primary"
               />
-              <span className="text-sm text-gray-700">{displayFilterLabel(category)}</span>
+              <span className="text-sm text-ink-muted">{displayFilterLabel(category)}</span>
             </label>
           ))}
         </div>
@@ -324,9 +324,9 @@ export function FilterSidebar({
                   filters.priceRange?.max === range.max
                 }
                 onChange={() => handlePriceRangeChange(range.min, range.max)}
-                className="h-4 w-4 text-gray-900 border-gray-300 focus:ring-gray-500"
+                className="h-4 w-4 text-primary border-theme-border focus:ring-primary"
               />
-              <span className="text-sm text-gray-700">{range.label}</span>
+              <span className="text-sm text-ink-muted">{range.label}</span>
             </label>
           ))}
         </div>
@@ -343,9 +343,9 @@ export function FilterSidebar({
             type="checkbox"
             checked={filters.availability === 'in_stock'}
             onChange={(event) => handleAvailabilityChange(event.target.checked)}
-            className="h-4 w-4 text-gray-900 rounded border-gray-300 focus:ring-gray-500"
+            className="h-4 w-4 text-primary rounded border-theme-border focus:ring-primary"
           />
-          <span className="text-sm text-gray-700">In stock only</span>
+          <span className="text-sm text-ink-muted">In stock only</span>
         </label>
       </FilterSection>
 
@@ -362,9 +362,9 @@ export function FilterSidebar({
                 type="checkbox"
                 checked={filters.medium?.includes(medium) || false}
                 onChange={(e) => handleMediumChange(medium, e.target.checked)}
-                className="h-4 w-4 text-gray-900 rounded border-gray-300 focus:ring-gray-500"
+                className="h-4 w-4 text-primary rounded border-theme-border focus:ring-primary"
               />
-              <span className="text-sm text-gray-700">{displayFilterLabel(medium)}</span>
+              <span className="text-sm text-ink-muted">{displayFilterLabel(medium)}</span>
             </label>
           ))}
         </div>
@@ -384,9 +384,9 @@ export function FilterSidebar({
                 type="checkbox"
                 checked={filters.dimensions?.includes(dimension.value) || false}
                 onChange={(e) => handleDimensionChange(dimension.value, e.target.checked)}
-                className="h-4 w-4 text-gray-900 rounded border-gray-300 focus:ring-gray-500"
+                className="h-4 w-4 text-primary rounded border-theme-border focus:ring-primary"
               />
-              <span className="text-sm text-gray-700">{dimension.label}</span>
+              <span className="text-sm text-ink-muted">{dimension.label}</span>
             </label>
           ))}
         </div>
@@ -420,33 +420,33 @@ export function FilterSidebar({
       {mobileOpen && (
         <>
           <div
-            className="fixed inset-0 z-40 bg-black/50 lg:hidden"
+            className="fixed inset-0 z-[60] bg-black/50 lg:hidden"
             onClick={() => setMobileOpen(false)}
             aria-hidden="true"
           />
           <div
             id="shop-filters-panel"
-            className="fixed inset-x-0 bottom-0 z-50 flex max-h-[min(85vh,640px)] flex-col rounded-t-2xl bg-surface shadow-xl lg:hidden"
+            className="fixed inset-x-0 bottom-0 z-[70] flex max-h-[min(85vh,640px)] flex-col rounded-t-2xl bg-surface-elevated text-ink shadow-xl lg:hidden"
             role="dialog"
             aria-modal="true"
             aria-label="Shop filters"
           >
-            <div className="mx-auto mt-3 h-1.5 w-12 flex-shrink-0 rounded-full bg-gray-300" aria-hidden="true" />
-            <div className="flex items-center justify-between border-b border-gray-200 px-6 py-4">
-              <h2 className="text-lg font-semibold text-gray-900">
+            <div className="mx-auto mt-3 h-1.5 w-12 flex-shrink-0 rounded-full bg-theme-border" aria-hidden="true" />
+            <div className="flex items-center justify-between border-b border-theme-border px-6 py-4">
+              <h2 className="text-lg font-semibold text-ink">
                 {sortOptions && sortOptions.length > 0 ? 'Filters & sort' : 'Filter artworks'}
               </h2>
               <button
                 type="button"
                 onClick={() => setMobileOpen(false)}
-                className="tap-target rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-900"
+                className="tap-target rounded-lg text-ink-muted hover:bg-surface-muted hover:text-ink"
                 aria-label="Close filters"
               >
                 <XMarkIcon className="h-5 w-5" />
               </button>
             </div>
             <div className="flex-1 overflow-y-auto p-6">{renderFilterPanel(true)}</div>
-            <div className="border-t border-gray-200 p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+            <div className="border-t border-theme-border p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
               <button
                 type="button"
                 onClick={() => setMobileOpen(false)}
@@ -459,7 +459,7 @@ export function FilterSidebar({
         </>
       )}
 
-      <div className={`hidden lg:block bg-surface border border-gray-200 rounded-lg p-6 ${className}`}>
+      <div className={`hidden lg:block card-surface p-6 ${className}`}>
         {renderFilterPanel(false)}
       </div>
     </>
@@ -475,16 +475,16 @@ interface FilterSectionProps {
 
 function FilterSection({ title, isOpen, onToggle, children }: FilterSectionProps) {
   return (
-    <div className="border-b border-gray-200 pb-6 mb-6 last:border-b-0 last:pb-0 last:mb-0">
+    <div className="border-b border-theme-border pb-6 mb-6 last:border-b-0 last:pb-0 last:mb-0">
       <button
         onClick={onToggle}
         className="flex items-center justify-between w-full py-2 text-left"
       >
-        <h4 className="text-sm font-medium text-gray-900">{title}</h4>
+        <h4 className="text-sm font-medium text-ink">{title}</h4>
         {isOpen ? (
-          <ChevronUpIcon className="h-4 w-4 text-gray-500" />
+          <ChevronUpIcon className="h-4 w-4 text-ink-subtle" />
         ) : (
-          <ChevronDownIcon className="h-4 w-4 text-gray-500" />
+          <ChevronDownIcon className="h-4 w-4 text-ink-subtle" />
         )}
       </button>
       {isOpen && (

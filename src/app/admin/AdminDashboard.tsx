@@ -28,7 +28,9 @@ import {
   ExternalLink,
   Store,
   Sparkles,
+  HelpCircle,
 } from 'lucide-react';
+import SiteFeedbackModal from '@/components/SiteFeedbackModal';
 
 /** Keep in sync with `adminSettingFieldId` in AdminSettings (avoid static-importing the Settings panel). */
 function adminSettingFieldId(key: string): string {
@@ -93,6 +95,10 @@ const AdminJobs = dynamic(() => import('@/components/AdminJobs'), {
   ssr: false,
 });
 const AdminConsignment = dynamic(() => import('@/components/AdminConsignment'), {
+  loading: () => <TabPanelFallback />,
+  ssr: false,
+});
+const AdminTickets = dynamic(() => import('@/components/AdminTickets'), {
   loading: () => <TabPanelFallback />,
   ssr: false,
 });
@@ -174,6 +180,7 @@ function resolveAdminTab(
   ];
   for (const value of candidates) {
     if (value === 'inventory') return 'products';
+    if (value === 'tickets' || value === 'feedback') return 'inbox';
     // Backwards compatibility for old ?tab=newsletter&view=automations or ?tab=newsletter&automation=<id> links.
     if (value === 'newsletter' && (viewParam === 'automations' || Boolean(automationParam))) {
       return 'automations';
@@ -197,6 +204,7 @@ interface DashboardStats {
   unreadMessagesCount?: number;
   lowStockCount?: number;
   activeAlertsCount?: number;
+  openTicketsCount?: number;
   latestCelebration?: OrderCelebration | null;
 }
 
@@ -228,16 +236,31 @@ export default function AdminDashboard({ initialTab = null }: AdminDashboardProp
         : 'catalog';
   const ordersView: 'orders' | 'jobs' =
     activeTab === 'orders' && rawViewParam === 'jobs' ? 'jobs' : 'orders';
+  const inboxView: 'messages' | 'feedback' =
+    activeTab === 'inbox' && (
+      rawViewParam === 'feedback'
+      || rawTabParam === 'tickets'
+      || rawTabParam === 'feedback'
+      || (!rawTabParam && (initialTab === 'tickets' || initialTab === 'feedback'))
+    )
+      ? 'feedback'
+      : 'messages';
   const activeJobIdParam = activeTab === 'orders' ? searchParams.get('job') : null;
+  const activeReportIdParam =
+    activeTab === 'inbox' && inboxView === 'feedback'
+      ? (searchParams.get('report') || searchParams.get('ticket'))
+      : null;
   const [readinessExpanded, setReadinessExpanded] = React.useState(true);
   const [mobileMoreOpen, setMobileMoreOpen] = React.useState(false);
+  const [feedbackOpen, setFeedbackOpen] = React.useState(false);
+  const [feedbackRefreshKey, setFeedbackRefreshKey] = React.useState(0);
   const moreTabs = ADMIN_TABS.filter((tab) => !ADMIN_BOTTOM_PRIMARY.has(tab.key));
   const moreTabActive = moreTabs.some((tab) => tab.key === activeTab);
 
   const selectTab = useCallback((
     tab: AdminTab,
     hash?: string,
-    options?: { create?: boolean; product?: string; view?: string; job?: string },
+    options?: { create?: boolean; product?: string; view?: string; job?: string; report?: string },
   ) => {
     if (tab !== activeTab && !confirmLeaveWithUnsavedChanges()) return;
     const params = new URLSearchParams(searchParams.toString());
@@ -256,6 +279,7 @@ export default function AdminDashboard({ initialTab = null }: AdminDashboardProp
       if (
         options.view === 'catalog' ||
         options.view === 'orders' ||
+        options.view === 'messages' ||
         options.view === 'newsletters' ||
         options.view === 'promos'
       ) {
@@ -265,13 +289,20 @@ export default function AdminDashboard({ initialTab = null }: AdminDashboardProp
       }
     } else if (tab !== activeTab) {
       params.delete('view');
-    } else if (tab !== 'newsletter' && tab !== 'products' && tab !== 'orders' && tab !== 'marketing') {
+    } else if (tab !== 'newsletter' && tab !== 'products' && tab !== 'orders' && tab !== 'marketing' && tab !== 'inbox') {
       params.delete('view');
     }
     if (tab === 'orders' && options?.job) {
       params.set('job', options.job);
     } else {
       params.delete('job');
+    }
+    if (tab === 'inbox' && options?.report) {
+      params.set('report', options.report);
+      params.delete('ticket');
+    } else {
+      params.delete('report');
+      params.delete('ticket');
     }
     if (tab === 'products' && options?.product) {
       params.set('product', options.product);
@@ -362,6 +393,7 @@ export default function AdminDashboard({ initialTab = null }: AdminDashboardProp
     unreadMessagesCount: Number(stats?.unreadMessagesCount || 0),
     lowStockCount: Number(stats?.lowStockCount || 0),
     activeAlertsCount: Number(stats?.activeAlertsCount || 0),
+    openTicketsCount: Number(stats?.openTicketsCount || 0),
   };
   const settingStatus = new Map((settingsData?.settings || []).map((setting) => [setting.key, setting.status]));
   const settingValues = new Map((settingsData?.settings || []).map((setting) => [setting.key, setting.value || '']));
@@ -427,12 +459,12 @@ export default function AdminDashboard({ initialTab = null }: AdminDashboardProp
 
   const tabBadgeCount = (tabKey: AdminTab): number => {
     if (tabKey === 'orders') return safeStats.unfulfilledOrdersCount || 0;
-    if (tabKey === 'inbox') return safeStats.unreadMessagesCount || 0;
+    if (tabKey === 'inbox') return (safeStats.unreadMessagesCount || 0) + (safeStats.openTicketsCount || 0);
     return 0;
   };
 
   const groupHasAttention = (groupId: string): boolean => {
-    if (groupId === 'home') return (safeStats.unreadMessagesCount || 0) > 0;
+    if (groupId === 'home') return (safeStats.unreadMessagesCount || 0) > 0 || (safeStats.openTicketsCount || 0) > 0;
     if (groupId === 'shop') return (safeStats.unfulfilledOrdersCount || 0) > 0;
     return false;
   };
@@ -440,6 +472,8 @@ export default function AdminDashboard({ initialTab = null }: AdminDashboardProp
   const handleSelectTabString = (tab: string) => {
     if (tab === 'inventory') {
       selectTab('products', undefined, { view: 'stock' });
+    } else if (tab === 'tickets' || tab === 'feedback') {
+      selectTab('inbox', undefined, { view: 'feedback' });
     } else if (isAdminTab(tab)) {
       selectTab(tab);
     }
@@ -561,6 +595,11 @@ export default function AdminDashboard({ initialTab = null }: AdminDashboardProp
               {!statsLoading && (safeStats.unreadMessagesCount || 0) > 0 && (
                 <p className="text-xs font-medium text-rose-700">
                   {safeStats.unreadMessagesCount} unread
+                </p>
+              )}
+              {!statsLoading && (safeStats.openTicketsCount || 0) > 0 && (
+                <p className="text-xs font-medium text-amber-700">
+                  {safeStats.openTicketsCount} site feedback
                 </p>
               )}
             </div>
@@ -759,6 +798,15 @@ export default function AdminDashboard({ initialTab = null }: AdminDashboardProp
           <div className="flex shrink-0 items-center gap-1 sm:gap-2">
             <button
               type="button"
+              onClick={() => setFeedbackOpen(true)}
+              aria-label="Report a problem"
+              title="Report a problem or idea"
+              className="hidden h-8 w-8 items-center justify-center rounded-md text-gray-500 transition-colors hover:bg-white hover:text-gray-900 md:inline-flex"
+            >
+              <HelpCircle size={16} aria-hidden="true" />
+            </button>
+            <button
+              type="button"
               id="admin-tab-settings"
               aria-current={activeTab === 'settings' ? 'page' : undefined}
               onClick={() => selectTab('settings')}
@@ -847,11 +895,96 @@ export default function AdminDashboard({ initialTab = null }: AdminDashboardProp
         {activeTab === 'pages' && <AdminSiteContent />}
         {activeTab === 'posts' && <AdminContentManager section="posts" />}
         {activeTab === 'inbox' && (
-          <StudioInboxPanel
-            mode="admin"
-            apiBase="/api/admin/messages"
-            onOpenJob={(jobId) => selectTab('orders', undefined, { view: 'jobs', job: jobId })}
-          />
+          <div className="space-y-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+              <div>
+                <h2 className="text-xl font-semibold text-gray-900">Inbox</h2>
+                <p className="mt-0.5 text-sm text-gray-600">
+                  {inboxView === 'feedback'
+                    ? 'Site problems and improvement ideas from visitors and Studio.'
+                    : 'Collector messages, contact inquiries, and commission conversations.'}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+                <div className="inline-flex items-center rounded-lg bg-gray-100 p-1" role="tablist" aria-label="Inbox views">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={inboxView === 'messages'}
+                    onClick={() => selectTab('inbox', undefined, { view: 'messages' })}
+                    className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
+                      inboxView === 'messages'
+                        ? 'bg-white text-gray-900 shadow-sm'
+                        : 'text-gray-600 hover:text-gray-900'
+                    }`}
+                  >
+                    <span>Collector messages</span>
+                    {(safeStats.unreadMessagesCount || 0) > 0 && (
+                      <span
+                        className={`rounded-full px-1.5 py-0.5 text-[11px] font-semibold leading-none ${
+                          inboxView === 'messages'
+                            ? 'bg-rose-100 text-rose-800'
+                            : 'bg-gray-200/80 text-gray-700'
+                        }`}
+                      >
+                        {safeStats.unreadMessagesCount}
+                      </span>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={inboxView === 'feedback'}
+                    onClick={() => selectTab('inbox', undefined, { view: 'feedback' })}
+                    className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
+                      inboxView === 'feedback'
+                        ? 'bg-white text-gray-900 shadow-sm'
+                        : 'text-gray-600 hover:text-gray-900'
+                    }`}
+                  >
+                    <span>Site feedback</span>
+                    {(safeStats.openTicketsCount || 0) > 0 && (
+                      <span
+                        className={`rounded-full px-1.5 py-0.5 text-[11px] font-semibold leading-none ${
+                          inboxView === 'feedback'
+                            ? 'bg-amber-100 text-amber-900'
+                            : 'bg-gray-200/80 text-gray-700'
+                        }`}
+                      >
+                        {safeStats.openTicketsCount}
+                      </span>
+                    )}
+                  </button>
+                </div>
+                {inboxView === 'feedback' && (
+                  <button
+                    type="button"
+                    onClick={() => setFeedbackOpen(true)}
+                    className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-md bg-gray-900 px-3 text-sm font-medium text-white hover:bg-gray-800"
+                  >
+                    <span>Report a problem</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {inboxView === 'feedback' ? (
+              <AdminTickets
+                hideIntro
+                refreshKey={feedbackRefreshKey}
+                initialTicketId={activeReportIdParam}
+                onOpenTicket={(reportId) => selectTab('inbox', undefined, { view: 'feedback', report: reportId ?? undefined })}
+                onOpenSettings={(settingKey) => selectTab('settings', adminSettingFieldId(settingKey))}
+              />
+            ) : (
+              <StudioInboxPanel
+                mode="admin"
+                apiBase="/api/admin/messages"
+                hideIntro
+                onOpenJob={(jobId) => selectTab('orders', undefined, { view: 'jobs', job: jobId })}
+              />
+            )}
+          </div>
         )}
         {activeTab === 'products' && (
           <div className="space-y-4">
@@ -1005,6 +1138,34 @@ export default function AdminDashboard({ initialTab = null }: AdminDashboardProp
         )}
       </div>
 
+      <footer className="mt-10 flex flex-wrap items-center justify-between gap-2 border-t border-gray-200/80 pt-4 text-xs text-gray-500">
+        <span>Spot something broken or have an idea for the site?</span>
+        <div className="flex items-center gap-4">
+          <button
+            type="button"
+            onClick={() => setFeedbackOpen(true)}
+            className="font-medium text-gray-700 underline underline-offset-2 hover:text-gray-900"
+          >
+            Report a problem
+          </button>
+          <button
+            type="button"
+            onClick={() => selectTab('inbox', undefined, { view: 'feedback' })}
+            className="hover:text-gray-900"
+          >
+            Site feedback{(safeStats.openTicketsCount || 0) > 0 ? ` (${safeStats.openTicketsCount})` : ''}
+          </button>
+        </div>
+      </footer>
+
+      <SiteFeedbackModal
+        open={feedbackOpen}
+        onClose={() => setFeedbackOpen(false)}
+        mode="artist"
+        onSubmitted={() => setFeedbackRefreshKey((current) => current + 1)}
+        onOpenFeedbackList={() => selectTab('inbox', undefined, { view: 'feedback' })}
+      />
+
       <nav
         className="safe-area-bottom fixed inset-x-0 bottom-0 z-40 border-t border-gray-200 bg-white/95 backdrop-blur md:hidden"
         aria-label="Admin quick navigation"
@@ -1129,21 +1290,34 @@ export default function AdminDashboard({ initialTab = null }: AdminDashboardProp
                 <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-gray-500">
                   Configuration
                 </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMobileMoreOpen(false);
-                    selectTab('settings');
-                  }}
-                  className={`flex min-h-12 w-full items-center gap-2 rounded-lg border px-3 text-left text-sm font-medium ${
-                    activeTab === 'settings'
-                      ? 'border-blue-500 bg-blue-50 text-blue-700'
-                      : 'border-gray-200 text-gray-800'
-                  }`}
-                >
-                  <Settings size={17} aria-hidden="true" />
-                  Settings
-                </button>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMoreOpen(false);
+                      setFeedbackOpen(true);
+                    }}
+                    className="flex min-h-12 w-full items-center gap-2 rounded-lg border border-gray-200 px-3 text-left text-sm font-medium text-gray-800"
+                  >
+                    <HelpCircle size={17} aria-hidden="true" />
+                    Report problem
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMoreOpen(false);
+                      selectTab('settings');
+                    }}
+                    className={`flex min-h-12 w-full items-center gap-2 rounded-lg border px-3 text-left text-sm font-medium ${
+                      activeTab === 'settings'
+                        ? 'border-blue-500 bg-blue-50 text-blue-700'
+                        : 'border-gray-200 text-gray-800'
+                    }`}
+                  >
+                    <Settings size={17} aria-hidden="true" />
+                    Settings
+                  </button>
+                </div>
               </div>
             </div>
           </div>

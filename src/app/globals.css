@@ -4,30 +4,97 @@
 
 :root {
   color-scheme: light;
-  --foreground: #171717;
+  --foreground: #111827;
   /* Fallbacks for pages rendered without the CMS theme — mirror DEFAULT_SITE_THEME. */
   --color-primary: #111827;
   --color-primary-rgb: 17 24 39;
   --color-primary-hover: #000413;
   --color-primary-hover-rgb: 0 4 19;
+  --color-primary-ink: #ffffff;
+  --color-primary-ink-rgb: 255 255 255;
   --color-accent: #374151;
   --color-accent-rgb: 55 65 81;
+  --color-heading: #111827;
+  --color-heading-rgb: 17 24 39;
+  --color-ink: #111827;
+  --color-ink-rgb: 17 24 39;
+  --color-ink-muted: #4b5563;
+  --color-ink-muted-rgb: 75 85 99;
+  --color-ink-subtle: #6b7280;
+  --color-ink-subtle-rgb: 107 114 128;
+  --color-border: #e5e7eb;
+  --color-border-rgb: 229 231 235;
   --surface-page: #ffffff;
   --surface-page-rgb: 255 255 255;
   --surface-muted: #f9fafb;
   --surface-muted-rgb: 249 250 251;
   --surface-sunken: #f3f4f6;
   --surface-sunken-rgb: 243 244 246;
+  --surface-elevated: #ffffff;
+  --surface-elevated-rgb: 255 255 255;
+  --header-bg: #ffffff;
+  --header-bg-rgb: 255 255 255;
+  --header-ink: #111827;
+  --header-ink-rgb: 17 24 39;
+  --footer-bg: #111827;
+  --footer-bg-rgb: 17 24 39;
+  --footer-ink: #ffffff;
+  --footer-ink-rgb: 255 255 255;
   --font-site: var(--font-inter), ui-sans-serif, system-ui, Arial, sans-serif;
   --font-heading: var(--font-site);
+  --font-card-title: var(--font-heading);
+  --heading-transform: none;
+  --heading-tracking: -0.015em;
+  --heading-weight: 700;
+  --input-ink: #111827;
   --radius-card: 0.5rem;
   --radius-button: 0.5rem;
   --radius-input: 0.375rem;
 }
 
+/* Keep the Studio workbench neutral and legible regardless of the artist's public theme. */
+[data-studio-shell='true'] {
+  --color-primary: #111827;
+  --color-primary-rgb: 17 24 39;
+  --color-primary-hover: #000413;
+  --color-primary-hover-rgb: 0 4 19;
+  --color-primary-ink: #ffffff;
+  --color-primary-ink-rgb: 255 255 255;
+  --color-accent: #374151;
+  --color-accent-rgb: 55 65 81;
+  --color-heading: #111827;
+  --color-heading-rgb: 17 24 39;
+  --color-ink: #111827;
+  --color-ink-rgb: 17 24 39;
+  --color-ink-muted: #4b5563;
+  --color-ink-muted-rgb: 75 85 99;
+  --color-ink-subtle: #6b7280;
+  --color-ink-subtle-rgb: 107 114 128;
+  --color-border: #e5e7eb;
+  --color-border-rgb: 229 231 235;
+  --surface-page: #f9fafb;
+  --surface-page-rgb: 249 250 251;
+  --surface-muted: #f3f4f6;
+  --surface-muted-rgb: 243 244 246;
+  --surface-sunken: #e5e7eb;
+  --surface-sunken-rgb: 229 231 235;
+  --surface-elevated: #ffffff;
+  --surface-elevated-rgb: 255 255 255;
+  --font-site: var(--font-inter), ui-sans-serif, system-ui, Arial, sans-serif;
+  --font-heading: var(--font-inter), ui-sans-serif, system-ui, Arial, sans-serif;
+  --heading-transform: none;
+  --heading-tracking: -0.015em;
+  --radius-card: 0.5rem;
+  --radius-button: 0.5rem;
+  --radius-input: 0.375rem;
+  background-color: #f9fafb;
+  color: #111827;
+  font-family: var(--font-inter), ui-sans-serif, system-ui, Arial, sans-serif;
+}
+
 body {
   background: var(--surface-page);
-  color: var(--foreground);
+  color: var(--color-ink);
   font-family: var(--font-site);
 }
 
@@ -38,9 +105,42 @@ h4 {
   font-family: var(--font-heading);
 }
 
+[data-public-shell='true'] h1,
+[data-public-shell='true'] h2 {
+  font-weight: var(--heading-weight, 700);
+  text-transform: var(--heading-transform, none);
+  letter-spacing: var(--heading-tracking, -0.015em);
+}
+
+[data-public-shell='true'] .brand-card-title {
+  font-family: var(--font-card-title, var(--font-heading));
+  font-weight: var(--heading-weight, 600);
+}
+
+/* Heading scale multiplier for display vs quiet editorial presence. */
+[data-heading-scale='compact'] [data-public-shell='true'] h1 {
+  font-size: clamp(1.75rem, 3.2vw, 2.75rem);
+}
+
+[data-heading-scale='display'] [data-public-shell='true'] h1 {
+  font-size: clamp(2.5rem, 5.2vw, 4.5rem);
+  line-height: 1.04;
+}
+
+[data-heading-scale='display'] [data-public-shell='true'] h2 {
+  font-size: clamp(1.75rem, 3.2vw, 2.75rem);
+  line-height: 1.1;
+}
+
+[data-nav-style='uppercase'] [data-public-shell='true'] header nav a[data-nav-link='true'] {
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  font-size: 0.75rem;
+}
+
 ::selection {
   background-color: color-mix(in srgb, var(--color-accent) 32%, white);
-  color: var(--foreground);
+  color: var(--color-ink);
 }
 
 @layer base {
@@ -48,6 +148,19 @@ h4 {
   textarea,
   select {
     @apply bg-white text-gray-900 font-normal placeholder:text-gray-400;
+  }
+
+  [data-public-shell='true'] input:not([type='checkbox']):not([type='radio']):not([type='file']):not([type='hidden']):not([type='submit']):not([type='button']):not([type='reset']):not([type='image']),
+  [data-public-shell='true'] textarea,
+  [data-public-shell='true'] select {
+    background-color: var(--input-bg, #ffffff);
+    color: var(--input-ink, #111827);
+    border-color: var(--color-border, #e5e7eb);
+  }
+
+  [data-public-shell='true'] input::placeholder,
+  [data-public-shell='true'] textarea::placeholder {
+    color: color-mix(in srgb, var(--input-ink, #111827) 52%, transparent);
   }
 
   select:not([multiple]):not([size]) {
@@ -128,15 +241,15 @@ select:not([multiple]):not([size]) {
   /* Button and field corners follow the site Shape setting; do not add rounded-* where these are used. */
   .btn-primary {
     /* Transparent border keeps solid buttons the same box size as btn-primary-outline. */
-    @apply inline-flex items-center justify-center rounded-button border-2 border-transparent bg-primary text-white hover:bg-primary-hover transition-colors font-medium;
+    @apply inline-flex items-center justify-center rounded-button border-2 border-transparent bg-primary text-primary-ink hover:bg-primary-hover transition-all duration-200 font-medium;
   }
 
   .btn-primary-outline {
-    @apply inline-flex items-center justify-center rounded-button border-2 border-primary text-primary hover:bg-primary hover:text-white transition-colors font-medium;
+    @apply inline-flex items-center justify-center rounded-button border-2 border-primary text-primary hover:bg-primary hover:text-primary-ink transition-all duration-200 font-medium;
   }
 
   .form-input {
-    @apply block w-full rounded-input border border-gray-300 px-3 py-2 text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary;
+    @apply block w-full rounded-input border border-theme-border bg-surface-elevated px-3 py-2 text-ink placeholder:text-ink-subtle focus:outline-none focus:ring-2 focus:ring-primary focus:border-primary;
   }
 
   .form-link {
@@ -144,12 +257,379 @@ select:not([multiple]):not([size]) {
   }
 
   .card-surface {
+    background-color: var(--surface-elevated, #ffffff);
     border-radius: var(--radius-card, 0.5rem);
     box-shadow: var(--shadow-card, 0 1px 2px 0 rgb(0 0 0 / 0.05));
     border-width: var(--card-border-width, 1px);
     border-style: solid;
     border-color: var(--card-border-color, rgb(229 231 235));
   }
+
+  .motion-card {
+    transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 240ms ease;
+  }
+
+  .motion-media {
+    transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .brand-card {
+    background-color: var(--surface-elevated, #ffffff);
+    border-radius: var(--radius-card, 0.5rem);
+    box-shadow: var(--shadow-card, 0 1px 2px 0 rgb(0 0 0 / 0.05));
+    border-width: var(--card-border-width, 1px);
+    border-style: solid;
+    border-color: var(--card-border-color, rgb(229 231 235));
+  }
+
+  .brand-card-media {
+    overflow: hidden;
+  }
+}
+
+/* Open (frameless) cards sit directly on the canvas with rounded photos and no outer box. */
+[data-card-chrome='open'] .brand-card {
+  background-color: transparent;
+  border-color: transparent;
+  border-width: 0;
+  box-shadow: none;
+  border-radius: 0;
+  overflow: visible;
+}
+
+[data-card-chrome='open'] .brand-card-media {
+  border-radius: var(--radius-card, 0.5rem);
+  box-shadow: var(--shadow-card, none);
+}
+
+[data-card-chrome='open'] .brand-card-body {
+  flex: 0 0 auto;
+  padding-top: 0.875rem;
+  padding-bottom: 0.125rem;
+  padding-left: 0.25rem;
+  padding-right: 0.25rem;
+}
+
+[data-card-chrome='open'] .brand-card-footer {
+  margin-top: 0;
+  padding-top: 0.125rem;
+  padding-bottom: 0.25rem;
+  padding-left: 0.25rem;
+  padding-right: 0.25rem;
+}
+
+/* Independent photo corner shapes (square, soft rounded, capsule, editorial arch). */
+[data-image-shape='square'] .brand-card-media {
+  border-radius: 0px !important;
+}
+
+[data-image-shape='rounded'] .brand-card-media {
+  border-radius: 1.5rem !important;
+}
+
+[data-image-shape='pill'] .brand-card-media {
+  border-radius: 2.25rem !important;
+}
+
+[data-image-shape='arch'] .brand-card-media {
+  border-radius: 9999px 9999px 0.75rem 0.75rem !important;
+}
+
+/* Optional gallery photo framing / matte around artwork images. */
+[data-photo-frame='thin'] .brand-card-media {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-ink) 22%, transparent);
+}
+
+[data-photo-frame='matte'] .brand-card-media {
+  padding: 0.625rem;
+  background-color: var(--surface-elevated, #ffffff);
+  border: 1px solid var(--color-border, #e5e7eb);
+}
+
+[data-photo-frame='matte'] .brand-card-media > * {
+  border-radius: calc(max(var(--radius-card, 0.5rem) - 0.35rem, 0px));
+}
+
+/* Tactile button style variations (solid default, outline, hard offset-shadow pop). */
+[data-button-style='outline'] [data-public-shell='true'] .btn-primary {
+  background-color: transparent;
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+[data-button-style='outline'] [data-public-shell='true'] .btn-primary:hover {
+  background-color: var(--color-primary);
+  color: var(--color-primary-ink);
+}
+
+[data-button-style='offset'] [data-public-shell='true'] .btn-primary {
+  border-color: var(--color-ink);
+  box-shadow: 3px 3px 0 0 var(--color-ink);
+}
+
+[data-button-style='offset'] [data-public-shell='true'] .btn-primary:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0 0 var(--color-ink);
+}
+
+[data-button-style='offset'] [data-public-shell='true'] .btn-primary:active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 0 var(--color-ink);
+}
+
+[data-button-style='offset'] [data-public-shell='true'] .btn-primary-outline {
+  box-shadow: 3px 3px 0 0 var(--color-primary);
+}
+
+[data-button-style='offset'] [data-public-shell='true'] .btn-primary-outline:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0 0 var(--color-primary);
+}
+
+[data-card-align='center'] .brand-card-body {
+  text-align: center;
+  align-items: center;
+}
+
+[data-card-align='center'] .brand-card-footer {
+  text-align: center;
+}
+
+[data-card-align='center'] .brand-card-row {
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+/* Entrance animations for subtle & playful motion languages (reduced-motion safe). */
+@keyframes brand-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes brand-pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+[data-motion='subtle'] [data-public-shell='true'] .brand-reveal {
+  animation: brand-fade-up 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+[data-motion='playful'] [data-public-shell='true'] .brand-reveal {
+  animation: brand-pop-in 480ms cubic-bezier(0.34, 1.4, 0.64, 1) both;
+}
+
+/* Motion language controlled by theme.motion (data-motion on <html>). */
+[data-motion='still'] .motion-card,
+[data-motion='still'] .motion-media,
+[data-motion='still'] .btn-primary,
+[data-motion='still'] .btn-primary-outline {
+  transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease, opacity 150ms ease;
+}
+
+[data-motion='subtle'] .motion-card:hover {
+  transform: translateY(-3px);
+}
+
+[data-motion='subtle'] .group:hover .motion-media {
+  transform: scale(1.035);
+}
+
+[data-motion='playful'] .motion-card {
+  transition: transform 320ms cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 260ms ease;
+}
+
+[data-motion='playful'] .motion-card:hover {
+  transform: translateY(-6px) rotate(-0.4deg);
+}
+
+[data-motion='playful'] .group:hover .motion-media {
+  transform: scale(1.06);
+}
+
+[data-motion='playful'] .btn-primary:hover,
+[data-motion='playful'] .btn-primary-outline:hover {
+  transform: translateY(-2px);
+}
+
+[data-motion='playful'] .btn-primary:active,
+[data-motion='playful'] .btn-primary-outline:active {
+  transform: translateY(0) scale(0.98);
+}
+
+@keyframes brand-marquee {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.brand-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: brand-marquee var(--marquee-duration, 28s) linear infinite;
+  will-change: transform;
+}
+
+.brand-marquee-root:hover .brand-marquee-track,
+.brand-marquee-root:focus-within .brand-marquee-track,
+.brand-marquee-track[data-paused='true'] {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .brand-marquee-track {
+    animation: none !important;
+  }
+}
+
+/* Tactile 3D sketchbook shelf + page-turn reader. */
+.sketchbook-shelf-perspective {
+  perspective: 1400px;
+}
+
+.sketchbook-book-3d {
+  position: relative;
+  transform-style: preserve-3d;
+  transform: rotateY(-13deg) rotateX(1.5deg);
+  transition: transform 360ms cubic-bezier(0.22, 1, 0.36, 1), filter 360ms ease;
+  will-change: transform;
+}
+
+.group:hover .sketchbook-book-3d,
+.group:focus-visible .sketchbook-book-3d {
+  transform: rotateY(-5deg) rotateX(0.5deg) translateY(-6px);
+}
+
+[data-motion='still'] .sketchbook-book-3d {
+  transform: rotateY(-10deg);
+  transition: opacity 160ms ease;
+}
+
+[data-motion='still'] .group:hover .sketchbook-book-3d,
+[data-motion='still'] .group:focus-visible .sketchbook-book-3d {
+  transform: rotateY(-10deg);
+}
+
+.sketchbook-page-edge {
+  background: repeating-linear-gradient(
+    90deg,
+    #f5f3ee 0px,
+    #f5f3ee 1.5px,
+    #ddd7cc 1.5px,
+    #ddd7cc 2.5px
+  );
+}
+
+.sketchbook-spine-gutter {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(0, 0, 0, 0.05) 34%,
+    rgba(0, 0, 0, 0.18) 50%,
+    rgba(0, 0, 0, 0.06) 66%,
+    transparent 100%
+  );
+}
+
+.sketchbook-spiral-column {
+  background-image: repeating-linear-gradient(
+    180deg,
+    transparent 0px,
+    transparent 10px,
+    rgba(255, 255, 255, 0.72) 10px,
+    rgba(95, 95, 102, 0.88) 13px,
+    rgba(28, 28, 32, 0.92) 16px,
+    transparent 16px,
+    transparent 28px
+  );
+}
+
+.sketchbook-flip-stage {
+  perspective: 2200px;
+}
+
+@keyframes sketchbook-turn-next {
+  0% {
+    transform: rotateY(0deg);
+    box-shadow: -8px 0 24px rgba(0, 0, 0, 0.12);
+  }
+  50% {
+    box-shadow: -18px 0 38px rgba(0, 0, 0, 0.24);
+  }
+  100% {
+    transform: rotateY(-180deg);
+    box-shadow: 8px 0 24px rgba(0, 0, 0, 0.08);
+  }
+}
+
+@keyframes sketchbook-turn-prev {
+  0% {
+    transform: rotateY(0deg);
+    box-shadow: 8px 0 24px rgba(0, 0, 0, 0.12);
+  }
+  50% {
+    box-shadow: 18px 0 38px rgba(0, 0, 0, 0.24);
+  }
+  100% {
+    transform: rotateY(180deg);
+    box-shadow: -8px 0 24px rgba(0, 0, 0, 0.08);
+  }
+}
+
+.sketchbook-flip-leaf {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 50%;
+  transform-style: preserve-3d;
+  pointer-events: none;
+  z-index: 30;
+  will-change: transform;
+}
+
+.sketchbook-flip-leaf-next {
+  right: 0;
+  transform-origin: left center;
+  animation: sketchbook-turn-next 420ms cubic-bezier(0.32, 0.72, 0.24, 1) forwards;
+}
+
+.sketchbook-flip-leaf-prev {
+  left: 0;
+  transform-origin: right center;
+  animation: sketchbook-turn-prev 420ms cubic-bezier(0.32, 0.72, 0.24, 1) forwards;
+}
+
+.sketchbook-flip-face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  overflow: hidden;
+}
+
+.sketchbook-flip-face-back {
+  transform: rotateY(180deg);
+}
+
+[data-motion='still'] .sketchbook-flip-leaf {
+  display: none;
 }
 
 /* iOS Safari zooms the whole page when a focused field's text is smaller than 16px. */

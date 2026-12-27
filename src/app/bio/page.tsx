@@ -38,11 +38,11 @@ function BioHero({ bio }: { bio: BioPageContent }) {
       <div className={`${hasPortrait ? 'max-w-6xl' : 'max-w-2xl text-center'} mx-auto px-6`}>
         <div className={hasPortrait ? 'grid grid-cols-1 lg:grid-cols-2 gap-10 lg:gap-12 items-center' : ''}>
           <div>
-            <h1 className="text-3xl lg:text-4xl font-bold text-gray-900 mb-6">
+            <h1 className="text-3xl lg:text-4xl font-bold text-heading mb-6">
               {bio.hero.title}
             </h1>
             {introParagraphs.length > 0 && (
-              <div className="space-y-4 text-base text-gray-600 mb-8 leading-relaxed">
+              <div className="space-y-4 text-base text-ink-muted mb-8 leading-relaxed">
                 {introParagraphs.map((paragraph, index) => (
                   <p key={index} className="whitespace-pre-line">{paragraph}</p>
                 ))}
@@ -71,7 +71,7 @@ function BioHero({ bio }: { bio: BioPageContent }) {
           </div>
           {bio.hero.portraitImage && (
             <div className="relative">
-              <div className="relative w-full max-w-xs mx-auto lg:max-w-none aspect-[3/4] lg:aspect-[4/5] rounded-lg overflow-hidden shadow-xl">
+              <div className="relative w-full max-w-xs mx-auto lg:max-w-none aspect-[3/4] lg:aspect-[4/5] rounded-card overflow-hidden shadow-xl">
                 <OptimizedImage
                   src={bio.hero.portraitImage}
                   alt={bio.hero.portraitImageAlt.trim() || 'Artist portrait'}
@@ -97,9 +97,9 @@ function BioStatement({ bio }: { bio: BioPageContent }) {
       <CmsEditAnchor targetKey="bio:statement" />
       <div className="max-w-2xl mx-auto px-6">
         {bio.statementTitle.trim() && (
-          <h2 className="text-2xl lg:text-3xl font-bold text-gray-900 mb-6 text-center">{bio.statementTitle}</h2>
+          <h2 className="text-2xl lg:text-3xl font-bold text-heading mb-6 text-center">{bio.statementTitle}</h2>
         )}
-        <div className="prose prose-base mx-auto text-gray-700 leading-relaxed" dangerouslySetInnerHTML={{ __html: bio.artistStatementHtml }} />
+        <div className="prose prose-base mx-auto text-ink-muted leading-relaxed" dangerouslySetInnerHTML={{ __html: bio.artistStatementHtml }} />
       </div>
     </section>
   );
@@ -117,14 +117,14 @@ function BioBackgroundAchievements({ bio }: { bio: BioPageContent }) {
         <div className={`grid grid-cols-1 ${showBackground && showAchievements ? 'lg:grid-cols-2' : ''} gap-10 lg:gap-12`}>
           {showBackground && (
             <div>
-              <h2 className="text-2xl lg:text-3xl font-bold text-gray-900 mb-5">{bio.backgroundTitle}</h2>
-              <div className="prose prose-base text-gray-700" dangerouslySetInnerHTML={{ __html: bio.backgroundHtml }} />
+              <h2 className="text-2xl lg:text-3xl font-bold text-heading mb-5">{bio.backgroundTitle}</h2>
+              <div className="prose prose-base text-ink-muted" dangerouslySetInnerHTML={{ __html: bio.backgroundHtml }} />
             </div>
           )}
           {showAchievements && (
             <div>
-              <h2 className="text-2xl lg:text-3xl font-bold text-gray-900 mb-5">{bio.achievementsTitle}</h2>
-              <div className="prose prose-base text-gray-700" dangerouslySetInnerHTML={{ __html: bio.achievementsHtml }} />
+              <h2 className="text-2xl lg:text-3xl font-bold text-heading mb-5">{bio.achievementsTitle}</h2>
+              <div className="prose prose-base text-ink-muted" dangerouslySetInnerHTML={{ __html: bio.achievementsHtml }} />
             </div>
           )}
         </div>
@@ -139,8 +139,8 @@ function BioBackground({ bio }: { bio: BioPageContent }) {
     <section className="relative group bg-surface-muted section-space-tight">
       <CmsEditAnchor targetKey="bio:background" />
       <div className="max-w-2xl mx-auto px-6">
-        <h2 className="text-2xl lg:text-3xl font-bold text-gray-900 mb-6 text-center">{bio.backgroundTitle}</h2>
-        <div className="prose prose-base mx-auto text-gray-700" dangerouslySetInnerHTML={{ __html: bio.backgroundHtml }} />
+        <h2 className="text-2xl lg:text-3xl font-bold text-heading mb-6 text-center">{bio.backgroundTitle}</h2>
+        <div className="prose prose-base mx-auto text-ink-muted" dangerouslySetInnerHTML={{ __html: bio.backgroundHtml }} />
       </div>
     </section>
   );
@@ -151,8 +151,8 @@ function BioAchievements({ bio }: { bio: BioPageContent }) {
   return (
     <section className="bg-surface-muted section-space-tight">
       <div className="max-w-2xl mx-auto px-6">
-        <h2 className="text-2xl lg:text-3xl font-bold text-gray-900 mb-6 text-center">{bio.achievementsTitle}</h2>
-        <div className="prose prose-base mx-auto text-gray-700" dangerouslySetInnerHTML={{ __html: bio.achievementsHtml }} />
+        <h2 className="text-2xl lg:text-3xl font-bold text-heading mb-6 text-center">{bio.achievementsTitle}</h2>
+        <div className="prose prose-base mx-auto text-ink-muted" dangerouslySetInnerHTML={{ __html: bio.achievementsHtml }} />
       </div>
     </section>
   );
@@ -165,10 +165,10 @@ function BioStudio({ bio }: { bio: BioPageContent }) {
     <section className="relative group section-space-tight">
       <CmsEditAnchor targetKey="bio:studio" />
       <div className={`${hasStudioImage ? 'max-w-5xl' : 'max-w-2xl'} mx-auto px-6`}>
-        <h2 className="text-2xl lg:text-3xl font-bold text-gray-900 mb-6 text-center">{bio.studioTitle}</h2>
+        <h2 className="text-2xl lg:text-3xl font-bold text-heading mb-6 text-center">{bio.studioTitle}</h2>
         <div className={hasStudioImage ? 'grid grid-cols-1 lg:grid-cols-2 gap-10 lg:gap-12 items-center' : ''}>
           {bio.studioImage && (
-            <div className="relative w-full aspect-[4/3] rounded-lg overflow-hidden shadow-lg">
+            <div className="relative w-full aspect-[4/3] rounded-card overflow-hidden shadow-lg">
               <OptimizedImage
                 src={bio.studioImage}
                 alt={bio.studioImageAlt.trim() || 'Studio workspace'}
@@ -180,7 +180,7 @@ function BioStudio({ bio }: { bio: BioPageContent }) {
             </div>
           )}
           {htmlHasVisibleText(bio.studioPracticeHtml) && (
-            <div className="prose prose-base mx-auto text-gray-700" dangerouslySetInnerHTML={{ __html: bio.studioPracticeHtml }} />
+            <div className="prose prose-base mx-auto text-ink-muted" dangerouslySetInnerHTML={{ __html: bio.studioPracticeHtml }} />
           )}
         </div>
       </div>
@@ -194,8 +194,8 @@ function BioCollections({ bio }: { bio: BioPageContent }) {
     <section className="relative group bg-surface-muted section-space-tight">
       <CmsEditAnchor targetKey="bio:collections" />
       <div className="max-w-2xl mx-auto px-6">
-        <h2 className="text-2xl lg:text-3xl font-bold text-gray-900 mb-6 text-center">{bio.collectionsTitle}</h2>
-        <div className="prose prose-base mx-auto text-gray-700" dangerouslySetInnerHTML={{ __html: bio.collectionsHtml }} />
+        <h2 className="text-2xl lg:text-3xl font-bold text-heading mb-6 text-center">{bio.collectionsTitle}</h2>
+        <div className="prose prose-base mx-auto text-ink-muted" dangerouslySetInnerHTML={{ __html: bio.collectionsHtml }} />
       </div>
     </section>
   );
@@ -207,9 +207,9 @@ function BioCta({ bio }: { bio: BioPageContent }) {
     <section className="relative group section-space-tight">
       <CmsEditAnchor targetKey="bio:cta" />
       <div className="max-w-2xl mx-auto px-6 text-center">
-        <h2 className="text-2xl lg:text-3xl font-bold text-gray-900 mb-4">{bio.cta.title}</h2>
+        <h2 className="text-2xl lg:text-3xl font-bold text-heading mb-4">{bio.cta.title}</h2>
         {bio.cta.subtitle.trim() && (
-          <p className="text-base text-gray-600 mb-8 max-w-xl mx-auto leading-relaxed">
+          <p className="text-base text-ink-muted mb-8 max-w-xl mx-auto leading-relaxed">
             {bio.cta.subtitle}
           </p>
         )}
@@ -233,7 +233,7 @@ function BioCta({ bio }: { bio: BioPageContent }) {
           {bio.cta.contactLabel.trim() && (
             <Link
               href="/contact"
-              className="inline-flex w-full sm:w-auto items-center justify-center rounded-button border border-gray-300 px-8 py-3 font-medium text-gray-700 transition-colors hover:border-gray-900 hover:text-gray-900 whitespace-nowrap"
+              className="inline-flex w-full sm:w-auto items-center justify-center rounded-button border border-theme-border px-8 py-3 font-medium text-ink transition-colors hover:border-primary hover:text-primary whitespace-nowrap"
             >
               {bio.cta.contactLabel}
             </Link>

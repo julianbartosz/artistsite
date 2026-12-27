@@ -110,7 +110,7 @@ export function HtmlField({
 
 export function EditorSection({ title, children, defaultOpen = false, id }: { title: string; children: React.ReactNode; defaultOpen?: boolean; id?: string }) {
   return (
-    <details id={id} open={defaultOpen} className="rounded-md border border-gray-200 p-4">
+    <details id={id} open={defaultOpen} className="scroll-mt-28 rounded-md border border-gray-200 p-4">
       <summary className="cursor-pointer font-semibold text-gray-900">{title}</summary>
       <div className="mt-4 space-y-4">{children}</div>
     </details>

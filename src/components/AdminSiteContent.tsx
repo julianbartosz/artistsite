@@ -2,19 +2,19 @@
 
 import React, { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
-import { Maximize2, Minimize2, Monitor, Smartphone, Tablet } from 'lucide-react';
+import { Maximize2, Minimize2, Monitor, Plus, Smartphone, Tablet } from 'lucide-react';
 import { CheckboxField, EditorSection, HtmlField, ReorderButtons, SelectField, TextAreaField, TextField, reorder } from '@/components/admin/EditorFields';
 import { IntegerField } from '@/components/admin/StudioFormFields';
-import SiteAppearancePanel from '@/components/admin/SiteAppearancePanel';
+import SiteAppearancePanel, { type AppearanceTab } from '@/components/admin/SiteAppearancePanel';
+import CustomPageEditor from '@/components/admin/CustomPageEditor';
 import MediaImageField from '@/components/admin/MediaImageField';
-import BioNarrativeWizard from '@/components/admin/BioNarrativeWizard';
-import CommissionIntakeWizard from '@/components/admin/CommissionIntakeWizard';
-import PortfolioPresentationWizard from '@/components/admin/PortfolioPresentationWizard';
+import SketchbooksEditor from '@/components/admin/SketchbooksEditor';
 import { useUnsavedChangesGuard } from '@/components/admin/useUnsavedChangesGuard';
 import { cmsSectionElementId } from '@/lib/cms-edit-map';
 import { PRODUCT_IMAGE_FALLBACK } from '@/lib/commerce';
 import type {
   ContactInquiryType,
+  CustomPageContent,
   NavItem,
   PortfolioCategory,
   SiteContentByPage,
@@ -22,27 +22,39 @@ import type {
   BioSectionKey,
 } from '@/lib/site-content-shared';
 import {
-  DEFAULT_PRIVACY_HTML,
-  DEFAULT_TERMS_HTML,
+  LEGAL_PAGES,
   PAGE_SCHEMAS,
   PORTFOLIO_CATEGORY_STARTERS,
   SITE_CONTENT_DEFAULTS,
   SITE_CONTENT_PAGES,
   SITE_CONTENT_PREVIEW_HREF,
+  createBlankCustomPage,
+  customNavKey,
+  customPageIdFromNavKey,
   findSimilarCategoryMatch,
+  isCustomNavKey,
   mergePortfolioCategoriesFromTags,
   normalizePortfolioCategoryKey,
+  syncNavigationWithCustomPages,
+  uniqueCustomPageSlug,
   type HomeSectionKey,
+  type LegalPageKey,
 } from '@/lib/site-content-shared';
 
+const EMPTY_LEGAL_PAGES: Record<LegalPageKey, string> = Object.fromEntries(
+  LEGAL_PAGES.map((page) => [page.key, '']),
+) as Record<LegalPageKey, string>;
+
 const HOME_SECTION_LABELS: Record<HomeSectionKey, string> = {
-  featured: 'Artwork spotlight',
+  hero: 'Hero & welcome banner',
+  featured: 'Featured works spotlight',
   about: 'About preview',
   blog: 'Updates preview',
   newsletter: 'Newsletter',
 };
 
 function homeSectionIsVisible(home: SiteContentByPage['home'], sectionKey: HomeSectionKey): boolean {
+  if (sectionKey === 'hero') return home.hero.showSection !== false;
   if (sectionKey === 'featured') return home.featured.showSection;
   if (sectionKey === 'about') return home.about.showSection;
   if (sectionKey === 'blog') return home.blog.showSection;
@@ -113,12 +125,16 @@ function hydrateSiteContent(data: Record<string, unknown>): SiteContentByPage {
   return next;
 }
 
-const PAGE_TABS: Array<{ key: SiteContentPage; label: string; description: string }> = [
-  { key: 'identity', label: 'Branding', description: 'Name, logo, site appearance, navigation, and footer.' },
+type BuiltInEditorPage = Exclude<SiteContentPage, 'customPages'>;
+type ActiveEditorTab = BuiltInEditorPage | `custom:${string}`;
+type PreviewRouteKey = Exclude<BuiltInEditorPage, 'identity'> | `custom:${string}`;
+
+const PAGE_TABS: Array<{ key: BuiltInEditorPage; label: string; description: string }> = [
+  { key: 'identity', label: 'Site Design', description: 'Colors, typography, header & footer, photo framing, studio identity, and navigation.' },
   { key: 'home', label: 'Home', description: 'Homepage layout, top banner, blocks, artwork spotlight, about, updates preview, and newsletter.' },
   { key: 'bio', label: 'Bio', description: 'How you present yourself — narrative structure, statement, optional CV sections, and portraits.' },
   { key: 'contact', label: 'Contact', description: 'Form labels, inquiry types, sidebar copy, and response details.' },
-  { key: 'portfolio', label: 'Portfolio', description: 'Grid layout, image framing, categories, and listing copy.' },
+  { key: 'portfolio', label: 'Portfolio', description: 'Grid layout, interactive sketchbooks, image framing, and categories.' },
   { key: 'shop', label: 'Shop', description: 'Grid and filters, shop copy, search placeholder, and purchase-information blocks.' },
   { key: 'blog', label: 'Updates', description: 'Public feed, studio/journal filters, collector-only section, and subscribe links.' },
 ];
@@ -218,97 +234,98 @@ function HeroImagePlacementPicker({
 }
 
 function LegalPagesEditor({
-  privacyHtml,
-  termsHtml,
+  values,
   loading,
   error,
-  onChangePrivacy,
-  onChangeTerms,
+  onChange,
 }: {
-  privacyHtml: string;
-  termsHtml: string;
+  values: Record<LegalPageKey, string>;
   loading: boolean;
   error: string | null;
-  onChangePrivacy: (html: string) => void;
-  onChangeTerms: (html: string) => void;
+  onChange: (key: LegalPageKey, html: string) => void;
 }) {
   if (loading) {
     return <p className="text-sm text-gray-500">Loading legal pages…</p>;
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       {error && <p className="text-sm text-red-700" role="alert">{error}</p>}
-      <div className="space-y-2">
-        <HtmlField
-          label="Privacy policy"
-          value={privacyHtml}
-          onChange={onChangePrivacy}
-          help="Shown at /privacy. Leave blank to keep the built-in studio policy."
-        />
-        {!privacyHtml.trim() && (
-          <button
-            type="button"
-            onClick={() => onChangePrivacy(DEFAULT_PRIVACY_HTML)}
-            className="text-xs font-medium text-primary hover:underline"
-          >
-            Load default privacy policy to customize
-          </button>
-        )}
-      </div>
-      <div className="space-y-2">
-        <HtmlField
-          label="Terms of service"
-          value={termsHtml}
-          onChange={onChangeTerms}
-          help="Shown at /terms. Leave blank to keep the built-in studio terms."
-        />
-        {!termsHtml.trim() && (
-          <button
-            type="button"
-            onClick={() => onChangeTerms(DEFAULT_TERMS_HTML)}
-            className="text-xs font-medium text-primary hover:underline"
-          >
-            Load default terms of service to customize
-          </button>
-        )}
-      </div>
+      {LEGAL_PAGES.map((page) => {
+        const value = values[page.key] || '';
+        return (
+          <div key={page.key} className="space-y-2">
+            <HtmlField
+              label={page.title}
+              value={value}
+              onChange={(html) => onChange(page.key, html)}
+              help={`Shown at ${page.href}. Leave blank to keep the built-in studio policy.`}
+            />
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+              {!value.trim() && (
+                <button
+                  type="button"
+                  onClick={() => onChange(page.key, page.defaultHtml)}
+                  className="font-medium text-primary hover:underline"
+                >
+                  Load default {page.title.toLowerCase()} to customize
+                </button>
+              )}
+              <a
+                href={page.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-gray-500 hover:text-gray-900 hover:underline"
+              >
+                View {page.href} ↗
+              </a>
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }
 
 function OrderedListEditor<T extends { key: string; label: string; visible: boolean }>({
   items,
+  labelFor,
+  visibleLabel = 'Visible',
   extra,
   onChange,
 }: {
   items: T[];
+  labelFor?: (item: T) => string;
+  visibleLabel?: string;
   extra?: (item: T, index: number) => React.ReactNode;
   onChange: (items: T[]) => void;
 }) {
   return (
     <div className="space-y-3">
-      {items.map((item, index) => (
-        <div key={item.key} className="rounded-md border border-gray-200 p-3 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-sm font-semibold text-gray-900">{NAV_PAGE_LABELS[item.key] || item.key}</p>
-            <div className="flex gap-2">
-              <ReorderButtons name={NAV_PAGE_LABELS[item.key] || item.key} index={index} count={items.length} onMove={(direction) => onChange(reorder(items, index, direction))} />
+      {items.map((item, index) => {
+        const heading = labelFor ? labelFor(item) : (NAV_PAGE_LABELS[item.key] || item.key);
+        return (
+          <div key={item.key} className="rounded-md border border-gray-200 p-3 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm font-semibold text-gray-900">{heading}</p>
+              <div className="flex gap-2">
+                <ReorderButtons name={heading} index={index} count={items.length} onMove={(direction) => onChange(reorder(items, index, direction))} />
+              </div>
             </div>
+            <TextField
+              label="Label"
+              value={item.label}
+              onChange={(label) => onChange(items.map((current, currentIndex) => currentIndex === index ? { ...current, label } : current))}
+            />
+            <CheckboxField
+              label={visibleLabel}
+              checked={item.visible}
+              onChange={(visible) => onChange(items.map((current, currentIndex) => currentIndex === index ? { ...current, visible } : current))}
+            />
+            {extra?.(item, index)}
           </div>
-          <TextField
-            label="Label"
-            value={item.label}
-            onChange={(label) => onChange(items.map((current, currentIndex) => currentIndex === index ? { ...current, label } : current))}
-          />
-          <CheckboxField
-            label="Visible"
-            checked={item.visible}
-            onChange={(visible) => onChange(items.map((current, currentIndex) => currentIndex === index ? { ...current, visible } : current))}
-          />
-          {extra?.(item, index)}
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }
@@ -455,9 +472,20 @@ function PortfolioCategoryEditor({
   );
 }
 
+const PREVIEW_ROUTES: Array<{ page: Exclude<BuiltInEditorPage, 'identity'>; label: string; href: string }> = [
+  { page: 'home', label: 'Home', href: SITE_CONTENT_PREVIEW_HREF.home },
+  { page: 'shop', label: 'Shop', href: SITE_CONTENT_PREVIEW_HREF.shop },
+  { page: 'portfolio', label: 'Portfolio', href: SITE_CONTENT_PREVIEW_HREF.portfolio },
+  { page: 'bio', label: 'Bio', href: SITE_CONTENT_PREVIEW_HREF.bio },
+  { page: 'contact', label: 'Contact', href: SITE_CONTENT_PREVIEW_HREF.contact },
+  { page: 'blog', label: 'Updates', href: SITE_CONTENT_PREVIEW_HREF.blog },
+];
+
 export default function AdminSiteContent() {
   const searchParams = useSearchParams();
-  const [activePage, setActivePage] = useState<SiteContentPage>('identity');
+  const [activePage, setActivePage] = useState<ActiveEditorTab>('identity');
+  const [designTab, setDesignTab] = useState<AppearanceTab>('colors');
+  const [previewRoute, setPreviewRoute] = useState<PreviewRouteKey>('home');
   const [content, setContent] = useState<SiteContentByPage | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -468,15 +496,28 @@ export default function AdminSiteContent() {
   const [previewOpen, setPreviewOpen] = useState(true);
   const [previewViewport, setPreviewViewport] = useState<'mobile' | 'tablet' | 'desktop'>('mobile');
   const [saved, setSaved] = useState<SiteContentByPage | null>(null);
-  const [legalPages, setLegalPages] = useState({ privacyHtml: '', termsHtml: '' });
-  const [savedLegalPages, setSavedLegalPages] = useState({ privacyHtml: '', termsHtml: '' });
+  const [legalPages, setLegalPages] = useState<Record<LegalPageKey, string>>(EMPTY_LEGAL_PAGES);
+  const [savedLegalPages, setSavedLegalPages] = useState<Record<LegalPageKey, string>>(EMPTY_LEGAL_PAGES);
   const [legalLoading, setLegalLoading] = useState(true);
   const [legalLoadError, setLegalLoadError] = useState<string | null>(null);
   const previewTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const previewIframeRef = useRef<HTMLIFrameElement | null>(null);
+  const previewScrollRef = useRef<number>(0);
   const hasPreviewDraftRef = useRef(false);
 
-  const selectPageTab = useCallback((page: SiteContentPage, section?: string) => {
+  const selectPageTab = useCallback((page: ActiveEditorTab, section?: string) => {
     setActivePage(page);
+    if (page !== 'identity') {
+      setPreviewRoute(page);
+    } else if (section === 'navigation' || section === 'legal') {
+      setDesignTab('identity');
+    } else if (section === 'footer') {
+      setDesignTab('chrome');
+    } else if (section === 'cards') {
+      setDesignTab('cards');
+    } else if (section === 'branding') {
+      setDesignTab('colors');
+    }
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
     params.set('tab', 'pages');
@@ -510,7 +551,7 @@ export default function AdminSiteContent() {
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
-    const media = window.matchMedia('(min-width: 1280px)');
+    const media = window.matchMedia('(min-width: 1024px)');
     const sync = () => {
       setPreviewOpen((open) => (media.matches ? true : open && previewViewport !== 'mobile'));
     };
@@ -519,8 +560,7 @@ export default function AdminSiteContent() {
     return () => media.removeEventListener('change', sync);
   }, [previewViewport]);
 
-  const legalDirty = legalPages.privacyHtml !== savedLegalPages.privacyHtml
-    || legalPages.termsHtml !== savedLegalPages.termsHtml;
+  const legalDirty = LEGAL_PAGES.some((page) => legalPages[page.key] !== savedLegalPages[page.key]);
   const dirtyContentPages = content && saved
     ? SITE_CONTENT_PAGES.filter((page) => !samePageContent(content[page], saved[page]))
     : [];
@@ -528,6 +568,17 @@ export default function AdminSiteContent() {
     ? ['identity', ...dirtyContentPages]
     : dirtyContentPages;
   const isDirty = dirtyPages.length > 0;
+
+  const capturePreviewScroll = useCallback(() => {
+    try {
+      const scrollY = previewIframeRef.current?.contentWindow?.scrollY;
+      if (typeof scrollY === 'number' && Number.isFinite(scrollY)) {
+        previewScrollRef.current = scrollY;
+      }
+    } catch {
+      // Ignore cross-origin scroll read failures.
+    }
+  }, []);
 
   const pushPreview = useCallback(async (snapshot: SiteContentByPage) => {
     try {
@@ -540,11 +591,12 @@ export default function AdminSiteContent() {
       if (response.ok) {
         hasPreviewDraftRef.current = true;
       }
+      capturePreviewScroll();
       setPreviewToken((current) => current + 1);
     } catch {
       // Preview failures should not block editing.
     }
-  }, []);
+  }, [capturePreviewScroll]);
 
   const clearPreview = useCallback(async () => {
     try {
@@ -553,11 +605,12 @@ export default function AdminSiteContent() {
         credentials: 'include',
       });
       hasPreviewDraftRef.current = false;
+      capturePreviewScroll();
       setPreviewToken((current) => current + 1);
     } catch {
       // Preview cleanup failures should not block editing.
     }
-  }, []);
+  }, [capturePreviewScroll]);
 
   async function loadContent() {
     setLoading(true);
@@ -579,14 +632,29 @@ export default function AdminSiteContent() {
 
   useEffect(() => {
     const page = searchParams.get('page');
-    if (page && SITE_CONTENT_PAGES.includes(page as SiteContentPage)) {
-      setActivePage(page as SiteContentPage);
+    if (page) {
+      if (isCustomNavKey(page)) {
+        setActivePage(page);
+        setPreviewRoute(page);
+      } else if (SITE_CONTENT_PAGES.includes(page as SiteContentPage) && page !== 'customPages') {
+        const nextPage = page as BuiltInEditorPage;
+        setActivePage(nextPage);
+        if (nextPage !== 'identity') {
+          setPreviewRoute(nextPage);
+        }
+      }
     }
-  }, [searchParams]);
+    const section = searchParams.get('section');
+    if (page === 'identity' || (!page && activePage === 'identity')) {
+      if (section === 'navigation' || section === 'legal') setDesignTab('identity');
+      else if (section === 'footer') setDesignTab('chrome');
+      else if (section === 'branding') setDesignTab('colors');
+    }
+  }, [searchParams, activePage]);
 
   useEffect(() => {
     const section = searchParams.get('section');
-    if (!section || loading || !content) return undefined;
+    if (!section || loading || !content || isCustomNavKey(activePage)) return undefined;
 
     const elementId = cmsSectionElementId(activePage, section);
     const timer = window.setTimeout(() => {
@@ -606,10 +674,9 @@ export default function AdminSiteContent() {
       .then((response) => response.json())
       .then((data) => {
         const records = Object.fromEntries((data.settings || []).map((item: { key: string; value?: string }) => [item.key, item.value || '']));
-        const loaded = {
-          privacyHtml: records.LEGAL_PRIVACY_HTML || '',
-          termsHtml: records.LEGAL_TERMS_HTML || '',
-        };
+        const loaded = Object.fromEntries(
+          LEGAL_PAGES.map((page) => [page.key, records[page.settingKey] || '']),
+        ) as Record<LegalPageKey, string>;
         setLegalPages(loaded);
         setSavedLegalPages(loaded);
       })
@@ -692,10 +759,9 @@ export default function AdminSiteContent() {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            settings: {
-              LEGAL_PRIVACY_HTML: submittedLegal.privacyHtml,
-              LEGAL_TERMS_HTML: submittedLegal.termsHtml,
-            },
+            settings: Object.fromEntries(
+              LEGAL_PAGES.map((page) => [page.settingKey, submittedLegal[page.key]]),
+            ),
           }),
         });
         const legalData = await legalResponse.json().catch(() => ({}));
@@ -753,12 +819,166 @@ export default function AdminSiteContent() {
     );
   }
 
-  const activeTab = PAGE_TABS.find((tab) => tab.key === activePage)!;
-  const previewHref = SITE_CONTENT_PREVIEW_HREF[activePage];
+  const customPagesList = content.customPages.pages;
+  const activeCustomPageId = customPageIdFromNavKey(activePage);
+  const activeCustomPage = activeCustomPageId
+    ? customPagesList.find((page) => page.id === activeCustomPageId) ?? null
+    : null;
+  const activeBuiltInTab = PAGE_TABS.find((tab) => tab.key === activePage) ?? PAGE_TABS[0];
+
+  const previewCustomPageId = customPageIdFromNavKey(previewRoute);
+  const previewCustomPage = previewCustomPageId
+    ? customPagesList.find((page) => page.id === previewCustomPageId) ?? null
+    : null;
+  const previewHref = previewCustomPage
+    ? `/${previewCustomPage.slug}`
+    : isCustomNavKey(previewRoute)
+      ? '/'
+      : SITE_CONTENT_PREVIEW_HREF[previewRoute];
+  const previewLabel = previewCustomPage
+    ? previewCustomPage.title
+    : PREVIEW_ROUTES.find((route) => route.page === previewRoute)?.label ?? activeBuiltInTab.label;
+
+  function handleCreateCustomPage() {
+    if (!content) return;
+    const created = createBlankCustomPage(content.customPages.pages);
+    const nextContent: SiteContentByPage = {
+      ...content,
+      customPages: { pages: [...content.customPages.pages, created] },
+    };
+    setContent(nextContent);
+    selectPageTab(customNavKey(created.id));
+    void pushPreview(nextContent);
+  }
+
+  function handleUpdateCustomPage(pageId: string, updater: (current: CustomPageContent) => CustomPageContent) {
+    setContent((prev) => {
+      if (!prev) return prev;
+      const previous = prev.customPages.pages.find((p) => p.id === pageId);
+      if (!previous) return prev;
+      const updated = updater(previous);
+      const nextPages = prev.customPages.pages.map((p) => (p.id === pageId ? updated : p));
+      const navKey = customNavKey(updated.id);
+      const nextNav = syncNavigationWithCustomPages(
+        prev.identity.navigation.map((item) => {
+          if (item.key !== navKey) return item;
+          const shouldRenameLabel = item.label === previous.title;
+          return {
+            ...item,
+            href: `/${updated.slug}`,
+            label: shouldRenameLabel && updated.title.trim() ? updated.title.trim() : item.label,
+          };
+        }),
+        nextPages,
+      );
+      return {
+        ...prev,
+        customPages: { pages: nextPages },
+        identity: { ...prev.identity, navigation: nextNav },
+      };
+    });
+  }
+
+  function handleSetCustomPageNav(pageId: string, patch: { visible?: boolean; showInFooter?: boolean }) {
+    setContent((prev) => {
+      if (!prev) return prev;
+      const page = prev.customPages.pages.find((p) => p.id === pageId);
+      if (!page) return prev;
+      const navKey = customNavKey(page.id);
+      const existing = prev.identity.navigation.find((item) => item.key === navKey);
+      const nextVisible = patch.visible ?? existing?.visible ?? false;
+      const nextFooter = patch.showInFooter ?? existing?.showInFooter ?? false;
+      let nextNav: NavItem[];
+      if (!nextVisible && !nextFooter) {
+        nextNav = prev.identity.navigation.filter((item) => item.key !== navKey);
+      } else if (existing) {
+        nextNav = prev.identity.navigation.map((item) => (
+          item.key === navKey
+            ? { ...item, href: `/${page.slug}`, visible: nextVisible, showInFooter: nextFooter }
+            : item
+        ));
+      } else {
+        nextNav = [
+          ...prev.identity.navigation,
+          {
+            key: navKey,
+            href: `/${page.slug}`,
+            label: page.title.trim() || 'Custom page',
+            visible: nextVisible,
+            showInFooter: nextFooter,
+          },
+        ];
+      }
+      return {
+        ...prev,
+        identity: { ...prev.identity, navigation: syncNavigationWithCustomPages(nextNav, prev.customPages.pages) },
+      };
+    });
+  }
+
+  function handleDuplicateCustomPage(source: CustomPageContent) {
+    if (!content) return;
+    const copySlug = uniqueCustomPageSlug(`${source.slug}-copy`, content.customPages.pages.map((p) => p.slug));
+    const suffix = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    const duplicated: CustomPageContent = {
+      ...source,
+      id: `pg-${suffix}`,
+      title: `${source.title} (Copy)`,
+      slug: copySlug,
+      status: 'draft',
+      blocks: source.blocks.map((block, idx) => (
+        block.type === 'columns'
+          ? {
+            ...block,
+            id: `${block.type}-${suffix}-${idx}`,
+            items: block.items.map((item, itemIdx) => ({ ...item, id: `col-${suffix}-${idx}-${itemIdx}` })),
+          }
+          : { ...block, id: `${block.type}-${suffix}-${idx}` }
+      )),
+      updatedAt: new Date().toISOString(),
+    };
+    const nextContent: SiteContentByPage = {
+      ...content,
+      customPages: { pages: [...content.customPages.pages, duplicated] },
+    };
+    setContent(nextContent);
+    selectPageTab(customNavKey(duplicated.id));
+    void pushPreview(nextContent);
+  }
+
+  function handleDeleteCustomPage(pageId: string) {
+    if (!content) return;
+    const nextPages = content.customPages.pages.filter((p) => p.id !== pageId);
+    const navKey = customNavKey(pageId);
+    const nextNav = syncNavigationWithCustomPages(
+      content.identity.navigation.filter((item) => item.key !== navKey),
+      nextPages,
+    );
+    setContent({
+      ...content,
+      customPages: { pages: nextPages },
+      identity: { ...content.identity, navigation: nextNav },
+    });
+    if (previewRoute === navKey) {
+      setPreviewRoute('home');
+    }
+    if (nextPages.length > 0) {
+      selectPageTab(customNavKey(nextPages[0].id));
+    } else {
+      selectPageTab('identity');
+    }
+  }
+
+  const savedCustomPagesById = new Map((saved?.customPages.pages ?? []).map((p) => [p.id, p]));
+  const isCustomPageDirty = (page: CustomPageContent) => {
+    const savedPage = savedCustomPagesById.get(page.id);
+    if (!savedPage) return true;
+    return JSON.stringify(page) !== JSON.stringify(savedPage);
+  };
 
   return (
     <div className="space-y-5" data-testid="site-content-editor">
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         {PAGE_TABS.map((tab) => {
           const tabDirty = dirtyPages.includes(tab.key);
           return (
@@ -779,31 +999,79 @@ export default function AdminSiteContent() {
             </button>
           );
         })}
+
+        {customPagesList.length > 0 && (
+          <span className="mx-1 h-5 w-px bg-gray-300 hidden sm:inline-block" aria-hidden="true" />
+        )}
+
+        {customPagesList.map((customPage) => {
+          const tabKey = customNavKey(customPage.id);
+          const selected = activePage === tabKey;
+          const pageDirty = isCustomPageDirty(customPage);
+          return (
+            <button
+              key={customPage.id}
+              type="button"
+              onClick={() => selectPageTab(tabKey)}
+              aria-current={selected ? 'page' : undefined}
+              className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-2 text-sm font-medium ${selected ? 'bg-gray-900 text-white' : 'bg-white border border-gray-300 text-gray-700 hover:bg-gray-50'}`}
+            >
+              <span className="max-w-[11rem] truncate">{customPage.title || 'Untitled page'}</span>
+              {customPage.status === 'draft' && (
+                <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${selected ? 'bg-white/20 text-white' : 'bg-amber-100 text-amber-800'}`}>
+                  Draft
+                </span>
+              )}
+              {pageDirty && (
+                <>
+                  <span className="h-1.5 w-1.5 rounded-full bg-amber-500" aria-hidden />
+                  <span className="sr-only">(unsaved changes)</span>
+                </>
+              )}
+            </button>
+          );
+        })}
+
+        <button
+          type="button"
+          onClick={handleCreateCustomPage}
+          data-testid="new-custom-page-button"
+          className="inline-flex items-center gap-1.5 rounded-md border border-dashed border-gray-400 bg-white px-3.5 py-2 text-sm font-medium text-gray-700 hover:border-gray-900 hover:text-gray-900"
+        >
+          <Plus className="h-4 w-4" aria-hidden="true" />
+          New page
+        </button>
       </div>
 
-      <div className={isPreviewExpanded ? 'grid grid-cols-1 gap-6' : 'grid grid-cols-1 gap-6 xl:grid-cols-2 xl:items-start'}>
-      <form onSubmit={handleSubmit} className={isPreviewExpanded ? 'hidden' : 'rounded-lg border bg-white p-6 space-y-6'}>
+      <div className={isPreviewExpanded ? 'grid grid-cols-1 gap-6' : 'grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1.08fr)_minmax(340px,0.92fr)] lg:items-start'}>
+      <form onSubmit={handleSubmit} className={isPreviewExpanded ? 'hidden' : 'rounded-lg border bg-white p-6 pb-20 space-y-6'}>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
-            <h2 className="text-lg font-semibold text-gray-900">{activeTab.label}</h2>
-            <p className="mt-1 text-sm text-gray-600">{activeTab.description}</p>
+            <h2 className="text-lg font-semibold text-gray-900">
+              {activeCustomPage ? activeCustomPage.title || 'Untitled page' : activeBuiltInTab.label}
+            </h2>
+            <p className="mt-1 text-sm text-gray-600">
+              {activeCustomPage
+                ? `Custom page at /${activeCustomPage.slug} — compose blocks, format sections, and publish whenever you are ready.`
+                : activeBuiltInTab.description}
+            </p>
           </div>
           <div className="flex shrink-0 items-center gap-2">
             <button
               type="button"
               onClick={() => selectPreviewViewport('desktop')}
-              className="inline-flex items-center gap-1.5 rounded-md border border-gray-300 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 xl:hidden"
+              className="inline-flex items-center gap-1.5 rounded-md border border-gray-300 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 lg:hidden"
             >
               <Maximize2 className="h-4 w-4" aria-hidden="true" />
               Full preview
             </button>
             <a
-              href={previewHref}
+              href={activeCustomPage?.status === 'draft' ? `${previewHref}?cmsPreview=1` : previewHref}
               target="_blank"
               rel="noreferrer"
               className="inline-flex items-center rounded-md border border-gray-300 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
             >
-              View live ↗
+              {activeCustomPage?.status === 'draft' ? 'Preview draft ↗' : 'View live ↗'}
             </a>
           </div>
         </div>
@@ -813,192 +1081,138 @@ export default function AdminSiteContent() {
         )}
 
         {activePage === 'identity' && (
-          <div className="space-y-6">
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <TextField label="Site name" value={content.identity.siteName} onChange={(value) => setContent({ ...content, identity: { ...content.identity, siteName: value } })} help="Used in page titles, footer, and metadata." />
-              <TextField label="Header name" value={content.identity.headerName} onChange={(value) => setContent({ ...content, identity: { ...content.identity, headerName: value } })} help="Optional shorter name for the navigation bar. Leave blank to use the full site name." />
-              <TextField label="Copyright name" value={content.identity.copyrightName} onChange={(value) => setContent({ ...content, identity: { ...content.identity, copyrightName: value } })} />
-              <TextField
-                label="Tagline"
-                value={content.identity.tagline}
-                onChange={(value) => setContent({ ...content, identity: { ...content.identity, tagline: value } })}
-                help="Shown in the footer and search previews."
-              />
-              <div className="md:col-span-2">
-                <TextField label="Footer note" value={content.identity.footerTagline} onChange={(value) => setContent({ ...content, identity: { ...content.identity, footerTagline: value } })} />
-              </div>
-              <div className="md:col-span-2">
-                <MediaImageField
-                  label="Logo (optional)"
-                  value={content.identity.logoImage}
-                  onChange={(value) => setContent({ ...content, identity: { ...content.identity, logoImage: value } })}
-                  help="A signature or wordmark shown in place of your name in the header. A transparent PNG or WebP works best. Your browser tab and Google Search icon are made from your initials and main color."
-                />
-              </div>
-            </div>
-            <EditorSection title="Site appearance" defaultOpen id={cmsSectionElementId('identity', 'branding')}>
-              <SiteAppearancePanel
-                theme={content.identity.theme}
-                savedTheme={saved?.identity.theme ?? content.identity.theme}
-                onChange={(theme) => setContent({ ...content, identity: { ...content.identity, theme } })}
-                artworkChoices={artworkOptions
-                  .filter((artwork) => artwork.image && artwork.image !== PRODUCT_IMAGE_FALLBACK)
-                  .map((artwork) => ({ url: artwork.image, label: artwork.title }))}
-              />
-            </EditorSection>
-            <EditorSection title="Footer columns" id={cmsSectionElementId('identity', 'footer')}>
-              <TextField label="Quick links heading" value={content.identity.footer.quickLinksHeading} onChange={(value) => setContent({ ...content, identity: { ...content.identity, footer: { ...content.identity.footer, quickLinksHeading: value } } })} />
-              <TextField label="Legal heading" value={content.identity.footer.legalHeading} onChange={(value) => setContent({ ...content, identity: { ...content.identity, footer: { ...content.identity.footer, legalHeading: value } } })} />
-              <CheckboxField label="Show legal links" checked={content.identity.footer.showLegal} onChange={(value) => setContent({ ...content, identity: { ...content.identity, footer: { ...content.identity.footer, showLegal: value } } })} />
-              <CheckboxField label="Show extra footer column" checked={content.identity.footer.extraColumn.show} onChange={(value) => setContent({ ...content, identity: { ...content.identity, footer: { ...content.identity.footer, extraColumn: { ...content.identity.footer.extraColumn, show: value } } } })} />
-              {content.identity.footer.extraColumn.show && (
-                <>
-                  <TextField label="Extra column heading" value={content.identity.footer.extraColumn.heading} onChange={(value) => setContent({ ...content, identity: { ...content.identity, footer: { ...content.identity.footer, extraColumn: { ...content.identity.footer.extraColumn, heading: value } } } })} help="For example: Studio hours, Visit us, or Press kit." />
-                  <HtmlField label="Extra column body" value={content.identity.footer.extraColumn.bodyHtml} onChange={(value) => setContent({ ...content, identity: { ...content.identity, footer: { ...content.identity.footer, extraColumn: { ...content.identity.footer.extraColumn, bodyHtml: value } } } })} />
-                </>
+          <div id={cmsSectionElementId('identity', 'branding')}>
+            <SiteAppearancePanel
+              theme={content.identity.theme}
+              savedTheme={saved?.identity.theme ?? content.identity.theme}
+              onChange={(theme) => setContent({ ...content, identity: { ...content.identity, theme } })}
+              announcement={content.identity.announcement}
+              onAnnouncementChange={(announcement) => setContent({
+                ...content,
+                identity: { ...content.identity, announcement },
+              })}
+              footerBanner={content.identity.footerBanner}
+              onFooterBannerChange={(footerBanner) => setContent({
+                ...content,
+                identity: { ...content.identity, footerBanner },
+              })}
+              footerContent={content.identity.footer}
+              onFooterContentChange={(footer) => setContent({
+                ...content,
+                identity: { ...content.identity, footer },
+              })}
+              activeTab={designTab}
+              onTabChange={setDesignTab}
+              artworkChoices={artworkOptions
+                .filter((artwork) => artwork.image && artwork.image !== PRODUCT_IMAGE_FALLBACK)
+                .map((artwork) => ({ url: artwork.image, label: artwork.title }))}
+              identitySlot={(
+                <div className="space-y-4">
+                  <EditorSection title="Studio identity" defaultOpen>
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                      <TextField label="Site name" value={content.identity.siteName} onChange={(value) => setContent({ ...content, identity: { ...content.identity, siteName: value } })} help="Used in page titles, footer, and metadata." />
+                      <TextField label="Header name" value={content.identity.headerName} onChange={(value) => setContent({ ...content, identity: { ...content.identity, headerName: value } })} help="Optional shorter name for the navigation bar. Leave blank to use the full site name." />
+                      <TextField label="Copyright name" value={content.identity.copyrightName} onChange={(value) => setContent({ ...content, identity: { ...content.identity, copyrightName: value } })} />
+                      <TextField
+                        label="Tagline"
+                        value={content.identity.tagline}
+                        onChange={(value) => setContent({ ...content, identity: { ...content.identity, tagline: value } })}
+                        help="Shown in the footer, optional header masthead, and search previews."
+                      />
+                      <div className="md:col-span-2">
+                        <TextField label="Footer note" value={content.identity.footerTagline} onChange={(value) => setContent({ ...content, identity: { ...content.identity, footerTagline: value } })} />
+                      </div>
+                      <div className="md:col-span-2">
+                        <MediaImageField
+                          label="Logo (optional)"
+                          value={content.identity.logoImage}
+                          onChange={(value) => setContent({ ...content, identity: { ...content.identity, logoImage: value } })}
+                          help="A signature or wordmark shown in place of your name in the header. A transparent PNG or WebP works best."
+                        />
+                      </div>
+                    </div>
+                  </EditorSection>
+                  <EditorSection title="Navigation & footer links" id={cmsSectionElementId('identity', 'navigation')}>
+                    <p className="text-sm text-gray-600">Reorder built-in and custom pages, rename links, and choose where each appears. Create new custom pages with the “+ New page” button above.</p>
+                    <OrderedListEditor
+                      items={syncNavigationWithCustomPages(content.identity.navigation, customPagesList)}
+                      visibleLabel="Show in header"
+                      labelFor={(item) => {
+                        const customId = customPageIdFromNavKey(item.key);
+                        if (!customId) return NAV_PAGE_LABELS[item.key] || item.key;
+                        const found = customPagesList.find((p) => p.id === customId);
+                        return found
+                          ? `${found.title} (/${found.slug}${found.status === 'draft' ? ' · draft' : ''})`
+                          : item.label;
+                      }}
+                      onChange={(navigation: NavItem[]) => setContent({ ...content, identity: { ...content.identity, navigation } })}
+                      extra={(item, index) => (
+                        <CheckboxField
+                          label="Show in footer"
+                          checked={item.showInFooter}
+                          onChange={(showInFooter) => setContent({
+                            ...content,
+                            identity: {
+                              ...content.identity,
+                              navigation: content.identity.navigation.map((current, currentIndex) => currentIndex === index ? { ...current, showInFooter } : current),
+                            },
+                          })}
+                        />
+                      )}
+                    />
+                    <div id={cmsSectionElementId('identity', 'footer')} className="space-y-4 border-t border-gray-100 pt-4">
+                      <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">Footer columns &amp; callout</p>
+                      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                        <TextField label="Quick links heading" value={content.identity.footer.quickLinksHeading} onChange={(value) => setContent({ ...content, identity: { ...content.identity, footer: { ...content.identity.footer, quickLinksHeading: value } } })} />
+                        <TextField label="Legal heading" value={content.identity.footer.legalHeading} onChange={(value) => setContent({ ...content, identity: { ...content.identity, footer: { ...content.identity.footer, legalHeading: value } } })} />
+                      </div>
+                      <CheckboxField label="Show legal links" checked={content.identity.footer.showLegal} onChange={(value) => setContent({ ...content, identity: { ...content.identity, footer: { ...content.identity.footer, showLegal: value } } })} />
+                      <CheckboxField label="Show extra footer column / callout" checked={content.identity.footer.extraColumn.show} onChange={(value) => setContent({ ...content, identity: { ...content.identity, footer: { ...content.identity.footer, extraColumn: { ...content.identity.footer.extraColumn, show: value } } } })} />
+                      {content.identity.footer.extraColumn.show && (
+                        <>
+                          <TextField label="Extra column heading" value={content.identity.footer.extraColumn.heading} onChange={(value) => setContent({ ...content, identity: { ...content.identity, footer: { ...content.identity.footer, extraColumn: { ...content.identity.footer.extraColumn, heading: value } } } })} help="For example: Print Club, Studio hours, or Visit us." />
+                          <HtmlField label="Extra column body" value={content.identity.footer.extraColumn.bodyHtml} onChange={(value) => setContent({ ...content, identity: { ...content.identity, footer: { ...content.identity.footer, extraColumn: { ...content.identity.footer.extraColumn, bodyHtml: value } } } })} />
+                        </>
+                      )}
+                    </div>
+                  </EditorSection>
+                  <EditorSection title="Legal pages" id={cmsSectionElementId('identity', 'legal')}>
+                    <p className="text-sm text-gray-600">Privacy, terms, and shipping/returns/refunds pages linked from your footer. Saved together with Site Design changes.</p>
+                    <LegalPagesEditor
+                      values={legalPages}
+                      loading={legalLoading}
+                      error={legalLoadError}
+                      onChange={(key, html) => setLegalPages((prev) => ({ ...prev, [key]: html }))}
+                    />
+                  </EditorSection>
+                </div>
               )}
-            </EditorSection>
-            <EditorSection title="Navigation" defaultOpen id={cmsSectionElementId('identity', 'navigation')}>
-              <p className="text-sm text-gray-600">Reorder pages, rename links, and hide them from the header or footer. Destinations stay locked to existing site routes.</p>
-              <OrderedListEditor
-                items={content.identity.navigation}
-                onChange={(navigation: NavItem[]) => setContent({ ...content, identity: { ...content.identity, navigation } })}
-                extra={(item, index) => (
-                  <CheckboxField
-                    label="Show in footer"
-                    checked={item.showInFooter}
-                    onChange={(showInFooter) => setContent({
-                      ...content,
-                      identity: {
-                        ...content.identity,
-                        navigation: content.identity.navigation.map((current, currentIndex) => currentIndex === index ? { ...current, showInFooter } : current),
-                      },
-                    })}
-                  />
-                )}
-              />
-            </EditorSection>
-            <EditorSection title="Legal pages" id={cmsSectionElementId('identity', 'legal')}>
-              <p className="text-sm text-gray-600">Privacy and terms pages linked from your footer. Saved together with Branding changes.</p>
-              <LegalPagesEditor
-                privacyHtml={legalPages.privacyHtml}
-                termsHtml={legalPages.termsHtml}
-                loading={legalLoading}
-                error={legalLoadError}
-                onChangePrivacy={(privacyHtml) => setLegalPages((prev) => ({ ...prev, privacyHtml }))}
-                onChangeTerms={(termsHtml) => setLegalPages((prev) => ({ ...prev, termsHtml }))}
-              />
-            </EditorSection>
+            />
           </div>
         )}
 
         {activePage === 'home' && (
           <div className="space-y-4">
             <p className="text-sm text-gray-600">
-              Colors, type, and shape are in{' '}
+              Colors, type, header, and motion are in{' '}
               <button
                 type="button"
                 onClick={() => selectPageTab('identity', 'branding')}
                 className="font-medium text-primary hover:underline"
               >
-                Branding → Site appearance
+                Site Design
               </button>
               .
             </p>
-            <SelectField
-              label="Homepage layout"
-              value={content.home.layoutTemplate}
-              onChange={(value) => setContent({
-                ...content,
-                home: { ...content.home, layoutTemplate: value as typeof content.home.layoutTemplate },
-              })}
-              options={[
-                { value: 'classic', label: 'Classic — banner first, then blocks below' },
-                { value: 'gallery-first', label: 'Gallery first — artwork spotlight above the banner' },
-                { value: 'story-first', label: 'Story first — about preview above the banner' },
-              ]}
-              help="Changes which block visitors see first without hiding your banner."
-            />
-            <EditorSection title="Top of homepage" defaultOpen id={cmsSectionElementId('home', 'hero')}>
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                <SelectField
-                  label="Banner size"
-                  value={content.home.hero.height}
-                  onChange={(value) => setContent({ ...content, home: { ...content.home, hero: { ...content.home.hero, height: value as typeof content.home.hero.height } } })}
-                  options={[
-                    { value: 'compact', label: 'Compact — artwork appears sooner' },
-                    { value: 'full', label: 'Tall — full screen banner' },
-                  ]}
-                />
-                {content.home.hero.imagePlacement === 'background' && content.home.hero.portraitImage.trim() && (
-                  <SelectField
-                    label="Photo focus"
-                    value={content.home.hero.imageFocus ?? 'upper'}
-                    onChange={(value) => setContent({
-                      ...content,
-                      home: { ...content.home, hero: { ...content.home.hero, imageFocus: value as typeof content.home.hero.imageFocus } },
-                    })}
-                    options={[
-                      { value: 'top', label: 'Top of photo' },
-                      { value: 'upper', label: 'Upper (portraits)' },
-                      { value: 'center', label: 'Center' },
-                      { value: 'bottom', label: 'Bottom of photo' },
-                    ]}
-                    help="Shifts which part of your background photo stays centered behind the headline."
-                  />
-                )}
-                <div className="md:col-span-2">
-                  <HeroImagePlacementPicker
-                    value={content.home.hero.imagePlacement}
-                    hasPhoto={Boolean(content.home.hero.portraitImage.trim())}
-                    onChange={(value) => setContent({ ...content, home: { ...content.home, hero: { ...content.home.hero, imagePlacement: value as typeof content.home.hero.imagePlacement } } })}
-                  />
-                </div>
-                <div className="md:col-span-2">
-                  <MediaImageField label="Your photo" value={content.home.hero.portraitImage} onChange={(value) => setContent({ ...content, home: { ...content.home, hero: { ...content.home.hero, portraitImage: value } } })} help="Upload an image or pick from your library. Leave blank to hide." />
-                </div>
-                <SelectField
-                  label="Primary button"
-                  value={content.home.hero.primaryCta}
-                  onChange={(value) => setContent({ ...content, home: { ...content.home, hero: { ...content.home.hero, primaryCta: value as typeof content.home.hero.primaryCta } } })}
-                  options={[
-                    { value: 'shop', label: 'Shop' },
-                    { value: 'portfolio', label: 'Portfolio' },
-                    { value: 'contact', label: 'Contact' },
-                  ]}
-                  help="The filled button. Other buttons become outlines."
-                />
-                <CheckboxField
-                  label="Show extra buttons below the main button"
-                  checked={content.home.hero.showSecondaryCtas}
-                  onChange={(value) => setContent({ ...content, home: { ...content.home, hero: { ...content.home.hero, showSecondaryCtas: value } } })}
-                  help="Turn off to show only the main button."
-                />
-              </div>
-            </EditorSection>
-            <EditorSection title="Headline & welcome message" defaultOpen>
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                <TextField label="Title line 1" value={content.home.hero.titleLine1} onChange={(value) => setContent({ ...content, home: { ...content.home, hero: { ...content.home.hero, titleLine1: value } } })} />
-                <TextField label="Title line 2" value={content.home.hero.titleLine2} onChange={(value) => setContent({ ...content, home: { ...content.home, hero: { ...content.home.hero, titleLine2: value } } })} />
-                <div className="md:col-span-2"><TextAreaField label="Subtitle" value={content.home.hero.subtitle} onChange={(value) => setContent({ ...content, home: { ...content.home, hero: { ...content.home.hero, subtitle: value } } })} /></div>
-                {(content.home.hero.showSecondaryCtas || content.home.hero.primaryCta === 'shop') && (
-                  <TextField label="Shop button" value={content.home.hero.ctaShop} onChange={(value) => setContent({ ...content, home: { ...content.home, hero: { ...content.home.hero, ctaShop: value } } })} />
-                )}
-                {(content.home.hero.showSecondaryCtas || content.home.hero.primaryCta === 'portfolio') && (
-                  <TextField label="Portfolio button" value={content.home.hero.ctaPortfolio} onChange={(value) => setContent({ ...content, home: { ...content.home, hero: { ...content.home.hero, ctaPortfolio: value } } })} />
-                )}
-                {(content.home.hero.showSecondaryCtas || content.home.hero.primaryCta === 'contact') && (
-                  <TextField label="Contact button" value={content.home.hero.ctaContact} onChange={(value) => setContent({ ...content, home: { ...content.home, hero: { ...content.home.hero, ctaContact: value } } })} />
-                )}
-              </div>
-            </EditorSection>
-            <EditorSection title="Homepage blocks" defaultOpen>
-              <p className="text-sm text-gray-600">Toggle blocks on or off and set their order. Edit each block’s copy in its panel below.</p>
+            <EditorSection title="Homepage sections & order" defaultOpen>
+              <p className="text-sm text-gray-600">Turn any block on or off and place them in any order — including putting your gallery or story above the hero.</p>
               <div className="space-y-2.5">
                 {content.home.sectionOrder.map((sectionKey, index) => {
                   const visible = homeSectionIsVisible(content.home, sectionKey);
                   const setVisible = (checked: boolean) => {
-                    if (sectionKey === 'featured') {
+                    if (sectionKey === 'hero') {
+                      setContent({ ...content, home: { ...content.home, hero: { ...content.home.hero, showSection: checked } } });
+                    } else if (sectionKey === 'featured') {
                       setContent({ ...content, home: { ...content.home, featured: { ...content.home.featured, showSection: checked } } });
                     } else if (sectionKey === 'about') {
                       setContent({ ...content, home: { ...content.home, about: { ...content.home.about, showSection: checked } } });
@@ -1029,7 +1243,11 @@ export default function AdminSiteContent() {
                           count={content.home.sectionOrder.length}
                           onMove={(direction) => setContent({
                             ...content,
-                            home: { ...content.home, sectionOrder: reorder(content.home.sectionOrder, index, direction) },
+                            home: {
+                              ...content.home,
+                              layoutTemplate: 'classic',
+                              sectionOrder: reorder(content.home.sectionOrder, index, direction),
+                            },
                           })}
                         />
                       </div>
@@ -1038,26 +1256,155 @@ export default function AdminSiteContent() {
                 })}
               </div>
             </EditorSection>
-            <EditorSection title="Artwork spotlight" id={cmsSectionElementId('home', 'featured')}>
+            <EditorSection title="Hero & welcome banner" defaultOpen id={cmsSectionElementId('home', 'hero')}>
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <SelectField
+                  label="Hero surface"
+                  value={content.home.hero.surface}
+                  onChange={(value) => setContent({ ...content, home: { ...content.home, hero: { ...content.home.hero, surface: value as typeof content.home.hero.surface } } })}
+                  options={[
+                    { value: 'tinted', label: 'Soft tinted band' },
+                    { value: 'canvas', label: 'Seamless page canvas' },
+                    { value: 'brand', label: 'Bold brand color block' },
+                    { value: 'photo-strip', label: '4-photo artwork showcase strip' },
+                  ]}
+                  help="Photo strip displays up to 4 works edge-to-edge above your headline."
+                />
+                <SelectField
+                  label="Text alignment"
+                  value={content.home.hero.align}
+                  onChange={(value) => setContent({ ...content, home: { ...content.home, hero: { ...content.home.hero, align: value as typeof content.home.hero.align } } })}
+                  options={[
+                    { value: 'center', label: 'Centered' },
+                    { value: 'left', label: 'Left-aligned' },
+                  ]}
+                />
+                {content.home.hero.surface !== 'photo-strip' && (
+                  <SelectField
+                    label="Banner size"
+                    value={content.home.hero.height}
+                    onChange={(value) => setContent({ ...content, home: { ...content.home, hero: { ...content.home.hero, height: value as typeof content.home.hero.height } } })}
+                    options={[
+                      { value: 'compact', label: 'Compact — artwork appears sooner' },
+                      { value: 'full', label: 'Tall — full screen banner' },
+                    ]}
+                  />
+                )}
+                {content.home.hero.surface !== 'photo-strip' && content.home.hero.imagePlacement === 'background' && content.home.hero.portraitImage.trim() && (
+                  <SelectField
+                    label="Photo focus"
+                    value={content.home.hero.imageFocus ?? 'upper'}
+                    onChange={(value) => setContent({
+                      ...content,
+                      home: { ...content.home, hero: { ...content.home.hero, imageFocus: value as typeof content.home.hero.imageFocus } },
+                    })}
+                    options={[
+                      { value: 'top', label: 'Top of photo' },
+                      { value: 'upper', label: 'Upper (portraits)' },
+                      { value: 'center', label: 'Center' },
+                      { value: 'bottom', label: 'Bottom of photo' },
+                    ]}
+                    help="Shifts which part of your background photo stays centered behind the headline."
+                  />
+                )}
+                {content.home.hero.surface !== 'photo-strip' && (
+                  <>
+                    <div className="md:col-span-2">
+                      <HeroImagePlacementPicker
+                        value={content.home.hero.imagePlacement}
+                        hasPhoto={Boolean(content.home.hero.portraitImage.trim())}
+                        onChange={(value) => setContent({ ...content, home: { ...content.home, hero: { ...content.home.hero, imagePlacement: value as typeof content.home.hero.imagePlacement } } })}
+                      />
+                    </div>
+                    <div className="md:col-span-2">
+                      <MediaImageField label="Your photo" value={content.home.hero.portraitImage} onChange={(value) => setContent({ ...content, home: { ...content.home, hero: { ...content.home.hero, portraitImage: value } } })} help="Upload an image or pick from your library. Leave blank to hide." />
+                    </div>
+                  </>
+                )}
+                <SelectField
+                  label="Primary button"
+                  value={content.home.hero.primaryCta}
+                  onChange={(value) => setContent({ ...content, home: { ...content.home, hero: { ...content.home.hero, primaryCta: value as typeof content.home.hero.primaryCta } } })}
+                  options={[
+                    { value: 'shop', label: 'Shop' },
+                    { value: 'portfolio', label: 'Portfolio' },
+                    { value: 'contact', label: 'Contact' },
+                  ]}
+                  help="The filled button. Other buttons become outlines."
+                />
+                <CheckboxField
+                  label="Show extra buttons below the main button"
+                  checked={content.home.hero.showSecondaryCtas}
+                  onChange={(value) => setContent({ ...content, home: { ...content.home, hero: { ...content.home.hero, showSecondaryCtas: value } } })}
+                  help="Turn off to show only the main button."
+                />
+              </div>
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2 border-t border-gray-100 pt-4">
+                <TextField label="Title line 1" value={content.home.hero.titleLine1} onChange={(value) => setContent({ ...content, home: { ...content.home, hero: { ...content.home.hero, titleLine1: value } } })} />
+                <TextField label="Title line 2 (optional)" value={content.home.hero.titleLine2} onChange={(value) => setContent({ ...content, home: { ...content.home, hero: { ...content.home.hero, titleLine2: value } } })} />
+                <div className="md:col-span-2"><TextAreaField label="Subtitle" value={content.home.hero.subtitle} onChange={(value) => setContent({ ...content, home: { ...content.home, hero: { ...content.home.hero, subtitle: value } } })} /></div>
+                {(content.home.hero.showSecondaryCtas || content.home.hero.primaryCta === 'shop') && (
+                  <TextField label="Shop button" value={content.home.hero.ctaShop} onChange={(value) => setContent({ ...content, home: { ...content.home, hero: { ...content.home.hero, ctaShop: value } } })} />
+                )}
+                {(content.home.hero.showSecondaryCtas || content.home.hero.primaryCta === 'portfolio') && (
+                  <TextField label="Portfolio button" value={content.home.hero.ctaPortfolio} onChange={(value) => setContent({ ...content, home: { ...content.home, hero: { ...content.home.hero, ctaPortfolio: value } } })} />
+                )}
+                {(content.home.hero.showSecondaryCtas || content.home.hero.primaryCta === 'contact') && (
+                  <TextField label="Contact button" value={content.home.hero.ctaContact} onChange={(value) => setContent({ ...content, home: { ...content.home, hero: { ...content.home.hero, ctaContact: value } } })} />
+                )}
+              </div>
+            </EditorSection>
+            <EditorSection title="Featured works spotlight" id={cmsSectionElementId('home', 'featured')}>
               <CheckboxField label="Show this section" checked={content.home.featured.showSection} onChange={(value) => setContent({ ...content, home: { ...content.home, featured: { ...content.home.featured, showSection: value } } })} />
               {content.home.featured.showSection && (
                 <>
-                  <SelectField
-                    label="Grid columns"
-                    value={content.home.featured.columns}
-                    onChange={(value) => setContent({
-                      ...content,
-                      home: {
-                        ...content.home,
-                        featured: { ...content.home.featured, columns: value as typeof content.home.featured.columns },
-                      },
-                    })}
-                    options={[
-                      { value: '2', label: '2 columns' },
-                      { value: '3', label: '3 columns' },
-                      { value: '4', label: '4 columns' },
-                    ]}
-                  />
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                    <SelectField
+                      label="Spotlight source"
+                      value={content.home.featured.source}
+                      onChange={(value) => {
+                        const nextSource = value as typeof content.home.featured.source;
+                        const currentCta = content.home.featured.cta.trim();
+                        const nextCta =
+                          nextSource === 'shop' && currentCta === 'View Full Portfolio →'
+                            ? 'Browse Shop →'
+                            : nextSource === 'portfolio' && currentCta === 'Browse Shop →'
+                              ? 'View Full Portfolio →'
+                              : content.home.featured.cta;
+                        setContent({
+                          ...content,
+                          home: {
+                            ...content.home,
+                            featured: {
+                              ...content.home.featured,
+                              source: nextSource,
+                              cta: nextCta,
+                            },
+                          },
+                        });
+                      }}
+                      options={[
+                        { value: 'portfolio', label: 'Portfolio artworks' },
+                        { value: 'shop', label: 'Shop products (with prices & Add to Cart)' },
+                      ]}
+                    />
+                    <SelectField
+                      label="Grid columns"
+                      value={content.home.featured.columns}
+                      onChange={(value) => setContent({
+                        ...content,
+                        home: {
+                          ...content.home,
+                          featured: { ...content.home.featured, columns: value as typeof content.home.featured.columns },
+                        },
+                      })}
+                      options={[
+                        { value: '2', label: '2 columns' },
+                        { value: '3', label: '3 columns' },
+                        { value: '4', label: '4 columns' },
+                      ]}
+                    />
+                  </div>
                   <SelectField
                     label="Which works to show"
                     value={content.home.featured.selectionMode}
@@ -1068,11 +1415,18 @@ export default function AdminSiteContent() {
                         featured: { ...content.home.featured, selectionMode: value as typeof content.home.featured.selectionMode },
                       },
                     })}
-                    options={[
-                      { value: 'featured_flag', label: 'Portfolio items marked featured' },
-                      { value: 'latest', label: 'Latest portfolio items' },
-                      { value: 'manual', label: 'Pick specific works' },
-                    ]}
+                    options={
+                      content.home.featured.source === 'shop'
+                        ? [
+                            { value: 'featured_flag', label: 'Shop items marked featured' },
+                            { value: 'latest', label: 'Latest shop items' },
+                          ]
+                        : [
+                            { value: 'featured_flag', label: 'Portfolio items marked featured' },
+                            { value: 'latest', label: 'Latest portfolio items' },
+                            { value: 'manual', label: 'Pick specific works' },
+                          ]
+                    }
                   />
                   <BoundedIntField
                     label="Number of works"
@@ -1085,7 +1439,7 @@ export default function AdminSiteContent() {
                     })}
                     help="Between 1 and 12."
                   />
-                  {content.home.featured.selectionMode === 'manual' && (
+                  {content.home.featured.source !== 'shop' && content.home.featured.selectionMode === 'manual' && (
                     <div className="space-y-2">
                       <span className="block text-sm font-medium text-gray-700">Selected works (in order)</span>
                       {artworkOptions.length === 0 ? (
@@ -1169,10 +1523,6 @@ export default function AdminSiteContent() {
 
         {activePage === 'bio' && (
           <div className="space-y-4">
-            <BioNarrativeWizard
-              bio={content.bio}
-              onApply={(nextBio) => setContent({ ...content, bio: nextBio })}
-            />
             <EditorSection title="Bio & artist statement" defaultOpen id={cmsSectionElementId('bio', 'hero')}>
               <TextField label="Page title" value={content.bio.hero.title} onChange={(value) => setContent({ ...content, bio: { ...content.bio, hero: { ...content.bio.hero, title: value } } })} />
               <TextAreaField label="Intro bio" value={content.bio.hero.subtitle} onChange={(value) => setContent({ ...content, bio: { ...content.bio, hero: { ...content.bio.hero, subtitle: value } } })} help="Shown under the title on your public bio. Leave a blank line between paragraphs." />
@@ -1303,11 +1653,7 @@ export default function AdminSiteContent() {
               <TextAreaField label="Message placeholder" value={content.contact.form.messagePlaceholder} onChange={(value) => setContent({ ...content, contact: { ...content.contact, form: { ...content.contact.form, messagePlaceholder: value } } })} />
             </EditorSection>
             <EditorSection title="Inquiry types" id={cmsSectionElementId('contact', 'inquiry')}>
-              <CommissionIntakeWizard
-                contact={content.contact}
-                onApply={(nextContact) => setContent({ ...content, contact: nextContact })}
-              />
-              <p className="text-sm text-gray-600">Fine-tune labels and order below. Hidden types stay valid if a previous form submission used them.</p>
+              <p className="text-sm text-gray-600">Reorder, rename, or hide inquiry categories shown in your contact form.</p>
               <OrderedListEditor
                 items={content.contact.form.inquiryTypes}
                 onChange={(inquiryTypes: ContactInquiryType[]) => setContent({
@@ -1333,10 +1679,6 @@ export default function AdminSiteContent() {
 
         {activePage === 'portfolio' && (
           <div className="space-y-4">
-            <PortfolioPresentationWizard
-              portfolio={content.portfolio}
-              onApply={(nextPortfolio) => setContent({ ...content, portfolio: nextPortfolio })}
-            />
             <EditorSection title="Listing intro" defaultOpen id={cmsSectionElementId('portfolio', 'listing')}>
               <SelectField
                 label="Listing header size"
@@ -1388,11 +1730,12 @@ export default function AdminSiteContent() {
                     },
                   })}
                   options={[
-                    { value: 'square', label: 'Square' },
-                    { value: 'portrait', label: 'Portrait' },
-                    { value: 'landscape', label: 'Landscape' },
+                    { value: 'square', label: 'Square (1:1)' },
+                    { value: 'portrait', label: 'Portrait (4:5)' },
+                    { value: 'landscape', label: 'Landscape (3:2)' },
+                    { value: 'natural', label: 'Natural (no crop)' },
                   ]}
-                  help="Masonry uses portrait thumbnails automatically."
+                  help="Natural preserves each artwork's true proportions."
                 />
                 <SelectField
                   label="Image fit"
@@ -1407,6 +1750,21 @@ export default function AdminSiteContent() {
                   options={[
                     { value: 'cover', label: 'Fill frame (may crop)' },
                     { value: 'contain', label: 'Show full artwork (letterbox)' },
+                  ]}
+                />
+                <SelectField
+                  label="Header alignment"
+                  value={content.portfolio.layout.headerAlign}
+                  onChange={(value) => setContent({
+                    ...content,
+                    portfolio: {
+                      ...content.portfolio,
+                      layout: { ...content.portfolio.layout, headerAlign: value as typeof content.portfolio.layout.headerAlign },
+                    },
+                  })}
+                  options={[
+                    { value: 'center', label: 'Centered' },
+                    { value: 'left', label: 'Left-aligned' },
                   ]}
                 />
               </div>
@@ -1494,6 +1852,15 @@ export default function AdminSiteContent() {
                 />
               </div>
             </EditorSection>
+            <EditorSection title="Sketchbooks" defaultOpen id={cmsSectionElementId('portfolio', 'sketchbooks')}>
+              <SketchbooksEditor
+                value={content.portfolio.sketchbooks}
+                onChange={(sketchbooks) => setContent({
+                  ...content,
+                  portfolio: { ...content.portfolio, sketchbooks },
+                })}
+              />
+            </EditorSection>
             <EditorSection title="Categories" defaultOpen>
               <PortfolioCategoryEditor
                 items={content.portfolio.categories}
@@ -1509,63 +1876,226 @@ export default function AdminSiteContent() {
 
         {activePage === 'shop' && (
           <div className="space-y-4">
-            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-              <SelectField
-                label="Grid columns"
-                value={content.shop.layout.gridColumns}
+            <EditorSection title="Header & filters" defaultOpen id={cmsSectionElementId('shop', 'listing')}>
+              <TextField label="Page title" value={content.shop.title} onChange={(value) => setContent({ ...content, shop: { ...content.shop, title: value } })} />
+              <TextAreaField label="Page subtitle" value={content.shop.subtitle} onChange={(value) => setContent({ ...content, shop: { ...content.shop, subtitle: value } })} />
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <SelectField
+                  label="Listing header size"
+                  value={content.shop.hero.height}
+                  onChange={(value) => setContent({ ...content, shop: { ...content.shop, hero: { ...content.shop.hero, height: value as typeof content.shop.hero.height } } })}
+                  options={[
+                    { value: 'compact', label: 'Compact' },
+                    { value: 'full', label: 'Spacious' },
+                  ]}
+                />
+                <SelectField
+                  label="Header alignment"
+                  value={content.shop.layout.headerAlign}
+                  onChange={(value) => setContent({
+                    ...content,
+                    shop: { ...content.shop, layout: { ...content.shop.layout, headerAlign: value as typeof content.shop.layout.headerAlign } },
+                  })}
+                  options={[
+                    { value: 'center', label: 'Centered' },
+                    { value: 'left', label: 'Left-aligned' },
+                  ]}
+                />
+              </div>
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <CheckboxField
+                  label="Show shop filters"
+                  checked={content.shop.layout.showFilters}
+                  onChange={(value) => setContent({
+                    ...content,
+                    shop: { ...content.shop, layout: { ...content.shop.layout, showFilters: value } },
+                  })}
+                />
+                {content.shop.layout.showFilters && (
+                  <SelectField
+                    label="Filter layout"
+                    value={content.shop.layout.filterStyle}
+                    onChange={(value) => setContent({
+                      ...content,
+                      shop: { ...content.shop, layout: { ...content.shop.layout, filterStyle: value as typeof content.shop.layout.filterStyle } },
+                    })}
+                    options={[
+                      { value: 'sidebar', label: 'Sidebar (categories, price, availability)' },
+                      { value: 'pills', label: 'Category pills above grid (boutique feel)' },
+                    ]}
+                  />
+                )}
+              </div>
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                <CheckboxField
+                  label="Show search bar"
+                  checked={content.shop.layout.showSearch}
+                  onChange={(value) => setContent({
+                    ...content,
+                    shop: { ...content.shop, layout: { ...content.shop.layout, showSearch: value } },
+                  })}
+                  help="Turn off for a quieter boutique listing."
+                />
+                <CheckboxField
+                  label="Show sort & count bar"
+                  checked={content.shop.layout.showSort}
+                  onChange={(value) => setContent({
+                    ...content,
+                    shop: { ...content.shop, layout: { ...content.shop.layout, showSort: value } },
+                  })}
+                  help="Turn off to let works sit right beneath the title and category pills."
+                />
+              </div>
+              {content.shop.layout.showSearch && (
+                <TextField label="Search placeholder" value={content.shop.searchPlaceholder} onChange={(value) => setContent({ ...content, shop: { ...content.shop, searchPlaceholder: value } })} />
+              )}
+            </EditorSection>
+
+            <EditorSection title="Product grid & cards" defaultOpen>
+              <p className="text-xs text-gray-600">
+                Card framing (framed vs open on canvas), photo corners, button style, and hover motion are set in{' '}
+                <button
+                  type="button"
+                  onClick={() => selectPageTab('identity', 'cards')}
+                  className="font-medium text-primary hover:underline"
+                >
+                  Site Design → Photos &amp; Motion
+                </button>
+                .
+              </p>
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                <SelectField
+                  label="Grid columns"
+                  value={content.shop.layout.gridColumns}
+                  onChange={(value) => setContent({
+                    ...content,
+                    shop: { ...content.shop, layout: { ...content.shop.layout, gridColumns: value as typeof content.shop.layout.gridColumns } },
+                  })}
+                  options={[
+                    { value: '2', label: '2 columns' },
+                    { value: '3', label: '3 columns' },
+                    { value: '4', label: '4 columns' },
+                  ]}
+                />
+                <SelectField
+                  label="Photo shape"
+                  value={content.shop.layout.thumbAspect}
+                  onChange={(value) => setContent({
+                    ...content,
+                    shop: { ...content.shop, layout: { ...content.shop.layout, thumbAspect: value as typeof content.shop.layout.thumbAspect } },
+                  })}
+                  options={[
+                    { value: 'square', label: 'Square (1:1)' },
+                    { value: 'portrait', label: 'Portrait (4:5)' },
+                    { value: 'landscape', label: 'Landscape (3:2)' },
+                    { value: 'natural', label: 'Natural (no crop)' },
+                  ]}
+                />
+                <SelectField
+                  label="Photo fit"
+                  value={content.shop.layout.imageFit}
+                  onChange={(value) => setContent({
+                    ...content,
+                    shop: { ...content.shop, layout: { ...content.shop.layout, imageFit: value as typeof content.shop.layout.imageFit } },
+                  })}
+                  options={[
+                    { value: 'cover', label: 'Fill frame' },
+                    { value: 'contain', label: 'Show full piece' },
+                  ]}
+                />
+              </div>
+              <TextField
+                label="Featured badge text"
+                value={content.shop.layout.featuredBadgeLabel}
                 onChange={(value) => setContent({
                   ...content,
-                  shop: { ...content.shop, layout: { ...content.shop.layout, gridColumns: value as typeof content.shop.layout.gridColumns } },
+                  shop: { ...content.shop, layout: { ...content.shop.layout, featuredBadgeLabel: value } },
                 })}
+                placeholder="Featured"
+                help="Examples: Featured, New!, Studio pick. Leave blank to hide the badge."
+              />
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                <CheckboxField
+                  label="Show direct Add to Cart button"
+                  checked={content.shop.layout.showAddToCart}
+                  onChange={(value) => setContent({
+                    ...content,
+                    shop: { ...content.shop, layout: { ...content.shop.layout, showAddToCart: value } },
+                  })}
+                  help="Lets collectors add right from the shop grid (or pick options if variants exist)."
+                />
+                {content.shop.layout.showAddToCart && (
+                  <SelectField
+                    label="Add to Cart placement"
+                    value={content.shop.layout.addToCartStyle}
+                    onChange={(value) => setContent({
+                      ...content,
+                      shop: { ...content.shop, layout: { ...content.shop.layout, addToCartStyle: value as typeof content.shop.layout.addToCartStyle } },
+                    })}
+                    options={[
+                      { value: 'hover', label: 'Pill overlay on photo hover' },
+                      { value: 'below', label: 'Full-width button below price' },
+                    ]}
+                  />
+                )}
+                <CheckboxField
+                  label="Show Sold / Reserved badge"
+                  checked={content.shop.layout.showSoldBadge}
+                  onChange={(value) => setContent({
+                    ...content,
+                    shop: { ...content.shop, layout: { ...content.shop.layout, showSoldBadge: value } },
+                  })}
+                  help="Marks unavailable pieces cleanly without showing In Stock labels."
+                />
+                <CheckboxField
+                  label="Show In Stock / Low Stock pill"
+                  checked={content.shop.layout.showStockBadge}
+                  onChange={(value) => setContent({
+                    ...content,
+                    shop: { ...content.shop, layout: { ...content.shop.layout, showStockBadge: value } },
+                  })}
+                />
+                <CheckboxField
+                  label="Show medium & dimensions"
+                  checked={content.shop.layout.showCardMeta}
+                  onChange={(value) => setContent({
+                    ...content,
+                    shop: { ...content.shop, layout: { ...content.shop.layout, showCardMeta: value } },
+                  })}
+                />
+                <CheckboxField
+                  label="Show short description"
+                  checked={content.shop.layout.showCardDescription}
+                  onChange={(value) => setContent({
+                    ...content,
+                    shop: { ...content.shop, layout: { ...content.shop.layout, showCardDescription: value } },
+                  })}
+                />
+                <CheckboxField
+                  label="Show Ask & Quick look links"
+                  checked={content.shop.layout.showCardQuickActions}
+                  onChange={(value) => setContent({
+                    ...content,
+                    shop: { ...content.shop, layout: { ...content.shop.layout, showCardQuickActions: value } },
+                  })}
+                />
+              </div>
+            </EditorSection>
+
+            <EditorSection title="Product page & discovery">
+              <SelectField
+                label="Product page layout"
+                value={content.shop.productDetailLayout}
+                onChange={(value) => setContent({ ...content, shop: { ...content.shop, productDetailLayout: value as typeof content.shop.productDetailLayout } })}
                 options={[
-                  { value: '2', label: '2 columns' },
-                  { value: '3', label: '3 columns' },
-                  { value: '4', label: '4 columns' },
+                  { value: 'standard', label: 'Standard — gallery and details side by side' },
+                  { value: 'gallery-focus', label: 'Gallery focus — full-width image above details' },
                 ]}
               />
-              <CheckboxField
-                label="Show shop filters"
-                checked={content.shop.layout.showFilters}
-                onChange={(value) => setContent({
-                  ...content,
-                  shop: { ...content.shop, layout: { ...content.shop.layout, showFilters: value } },
-                })}
-              />
-            </div>
-            <SelectField
-              label="Listing header size"
-              value={content.shop.hero.height}
-              onChange={(value) => setContent({ ...content, shop: { ...content.shop, hero: { ...content.shop.hero, height: value as typeof content.shop.hero.height } } })}
-              options={[
-                { value: 'compact', label: 'Compact' },
-                { value: 'full', label: 'Spacious' },
-              ]}
-            />
-            <TextField label="Page title" value={content.shop.title} onChange={(value) => setContent({ ...content, shop: { ...content.shop, title: value } })} />
-            <TextAreaField label="Page subtitle" value={content.shop.subtitle} onChange={(value) => setContent({ ...content, shop: { ...content.shop, subtitle: value } })} />
-            <TextField label="Search placeholder" value={content.shop.searchPlaceholder} onChange={(value) => setContent({ ...content, shop: { ...content.shop, searchPlaceholder: value } })} />
-            <CheckboxField label="Show recently viewed" checked={content.shop.showRecentlyViewed} onChange={(value) => setContent({ ...content, shop: { ...content.shop, showRecentlyViewed: value } })} />
-            <CheckboxField label="Show recommendations" checked={content.shop.showRecommendations} onChange={(value) => setContent({ ...content, shop: { ...content.shop, showRecommendations: value } })} help="Shown to all visitors; guests see featured works." />
-            <EditorSection title="Checkout & confirmation" id={cmsSectionElementId('shop', 'checkout')}>
-              <TextField label="Checkout page title" value={content.shop.checkoutPageTitle} onChange={(value) => setContent({ ...content, shop: { ...content.shop, checkoutPageTitle: value } })} />
-              <TextField label="Checkout page subtitle" value={content.shop.checkoutPageSubtitle} onChange={(value) => setContent({ ...content, shop: { ...content.shop, checkoutPageSubtitle: value } })} />
-              <TextField label="Step: Contact" value={content.shop.checkoutStepContact} onChange={(value) => setContent({ ...content, shop: { ...content.shop, checkoutStepContact: value } })} />
-              <TextField label="Step: Shipping" value={content.shop.checkoutStepShipping} onChange={(value) => setContent({ ...content, shop: { ...content.shop, checkoutStepShipping: value } })} />
-              <TextField label="Step: Review & pay" value={content.shop.checkoutStepReview} onChange={(value) => setContent({ ...content, shop: { ...content.shop, checkoutStepReview: value } })} />
-              <TextAreaField label="Checkout trust copy" value={content.shop.checkoutTrustCopy} onChange={(value) => setContent({ ...content, shop: { ...content.shop, checkoutTrustCopy: value } })} help="Displayed below the pay button on checkout." />
-              <TextField label="Success page title" value={content.shop.successTitle} onChange={(value) => setContent({ ...content, shop: { ...content.shop, successTitle: value } })} />
-              <TextField label="Success page subtitle" value={content.shop.successSubtitle} onChange={(value) => setContent({ ...content, shop: { ...content.shop, successSubtitle: value } })} />
-              <HtmlField label="What happens next" value={content.shop.successNextStepsHtml} onChange={(value) => setContent({ ...content, shop: { ...content.shop, successNextStepsHtml: value } })} help="Shown on the order confirmation page after checkout." />
+              <CheckboxField label="Show recently viewed" checked={content.shop.showRecentlyViewed} onChange={(value) => setContent({ ...content, shop: { ...content.shop, showRecentlyViewed: value } })} />
+              <CheckboxField label="Show recommendations" checked={content.shop.showRecommendations} onChange={(value) => setContent({ ...content, shop: { ...content.shop, showRecommendations: value } })} help="Shown to all visitors; guests see featured works." />
             </EditorSection>
-            <SelectField
-              label="Product page layout"
-              value={content.shop.productDetailLayout}
-              onChange={(value) => setContent({ ...content, shop: { ...content.shop, productDetailLayout: value as typeof content.shop.productDetailLayout } })}
-              options={[
-                { value: 'standard', label: 'Standard — gallery and details side by side' },
-                { value: 'gallery-focus', label: 'Gallery focus — full-width image above details' },
-              ]}
-            />
+
             <EditorSection title="Purchase information" id={cmsSectionElementId('shop', 'purchase')}>
               <CheckboxField label="Show this section" checked={content.shop.showPurchaseInfo} onChange={(value) => setContent({ ...content, shop: { ...content.shop, showPurchaseInfo: value } })} />
               {content.shop.showPurchaseInfo && (
@@ -1581,6 +2111,18 @@ export default function AdminSiteContent() {
                 </>
               )}
             </EditorSection>
+
+            <EditorSection title="Checkout & confirmation" id={cmsSectionElementId('shop', 'checkout')}>
+              <TextField label="Checkout page title" value={content.shop.checkoutPageTitle} onChange={(value) => setContent({ ...content, shop: { ...content.shop, checkoutPageTitle: value } })} />
+              <TextField label="Checkout page subtitle" value={content.shop.checkoutPageSubtitle} onChange={(value) => setContent({ ...content, shop: { ...content.shop, checkoutPageSubtitle: value } })} />
+              <TextField label="Step: Contact" value={content.shop.checkoutStepContact} onChange={(value) => setContent({ ...content, shop: { ...content.shop, checkoutStepContact: value } })} />
+              <TextField label="Step: Shipping" value={content.shop.checkoutStepShipping} onChange={(value) => setContent({ ...content, shop: { ...content.shop, checkoutStepShipping: value } })} />
+              <TextField label="Step: Review & pay" value={content.shop.checkoutStepReview} onChange={(value) => setContent({ ...content, shop: { ...content.shop, checkoutStepReview: value } })} />
+              <TextAreaField label="Checkout trust copy" value={content.shop.checkoutTrustCopy} onChange={(value) => setContent({ ...content, shop: { ...content.shop, checkoutTrustCopy: value } })} help="Displayed below the pay button on checkout." />
+              <TextField label="Success page title" value={content.shop.successTitle} onChange={(value) => setContent({ ...content, shop: { ...content.shop, successTitle: value } })} />
+              <TextField label="Success page subtitle" value={content.shop.successSubtitle} onChange={(value) => setContent({ ...content, shop: { ...content.shop, successSubtitle: value } })} />
+              <HtmlField label="What happens next" value={content.shop.successNextStepsHtml} onChange={(value) => setContent({ ...content, shop: { ...content.shop, successNextStepsHtml: value } })} help="Shown on the order confirmation page after checkout." />
+            </EditorSection>
           </div>
         )}
 
@@ -1593,7 +2135,7 @@ export default function AdminSiteContent() {
                 onClick={() => selectPageTab('identity', 'navigation')}
                 className="font-medium text-primary hover:underline"
               >
-                Branding → Navigation
+                Site Design → Identity &amp; Nav
               </button>
               . This page controls the Updates feed itself.
             </p>
@@ -1712,10 +2254,27 @@ export default function AdminSiteContent() {
           </div>
         )}
 
+        {activeCustomPage && (() => {
+          const navEntry = content.identity.navigation.find((item) => item.key === customNavKey(activeCustomPage.id));
+          return (
+            <CustomPageEditor
+              page={activeCustomPage}
+              otherSlugs={customPagesList.filter((p) => p.id !== activeCustomPage.id).map((p) => p.slug)}
+              inHeaderNav={Boolean(navEntry?.visible)}
+              inFooterNav={Boolean(navEntry?.showInFooter)}
+              onChange={(updater) => handleUpdateCustomPage(activeCustomPage.id, updater)}
+              onToggleHeaderNav={(visible) => handleSetCustomPageNav(activeCustomPage.id, { visible })}
+              onToggleFooterNav={(showInFooter) => handleSetCustomPageNav(activeCustomPage.id, { showInFooter })}
+              onDuplicate={() => handleDuplicateCustomPage(activeCustomPage)}
+              onDelete={() => handleDeleteCustomPage(activeCustomPage.id)}
+            />
+          );
+        })()}
+
         <div className="sticky bottom-above-admin-nav md:bottom-0 -mx-6 -mb-6 flex flex-wrap items-center justify-end gap-3 rounded-b-lg border-t border-gray-200 bg-white/95 px-6 py-3 backdrop-blur">
           <p className="mr-auto text-xs text-gray-600" role="status">
             {isDirty
-              ? `Unsaved changes on ${dirtyPages.map((page) => PAGE_TABS.find((tab) => tab.key === page)?.label ?? page).join(', ')}`
+              ? `Unsaved changes on ${dirtyPages.map((page) => (page === 'customPages' ? 'Custom pages' : (PAGE_TABS.find((tab) => tab.key === page)?.label ?? page))).join(', ')}`
               : 'All changes published'}
           </p>
           {isDirty && saved && (
@@ -1726,6 +2285,11 @@ export default function AdminSiteContent() {
                 if (!window.confirm('Discard all unsaved page changes?')) return;
                 setContent(saved);
                 setLegalPages(savedLegalPages);
+                const currentCustomId = customPageIdFromNavKey(activePage);
+                if (currentCustomId && !saved.customPages.pages.some((p) => p.id === currentCustomId)) {
+                  selectPageTab('identity');
+                  setPreviewRoute('home');
+                }
                 setMessage('Unsaved changes discarded.');
                 void clearPreview();
               }}
@@ -1744,31 +2308,43 @@ export default function AdminSiteContent() {
         className={
           isPreviewExpanded
             ? 'scroll-mt-24 rounded-lg border bg-white overflow-hidden shadow-sm'
-            : 'scroll-mt-24 rounded-lg border bg-white overflow-hidden xl:sticky xl:top-28'
+            : 'scroll-mt-24 rounded-lg border bg-white overflow-hidden lg:sticky lg:top-28'
         }
         data-testid="live-preview-panel"
         data-preview-viewport={previewViewport}
       >
-        <div className="border-b px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-2">
-              <h3 className="text-sm font-semibold text-gray-900">Live preview</h3>
-              {isPreviewExpanded && (
-                <span className="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-700">
-                  {activeTab.label}
-                </span>
+        <div className="border-b px-4 py-3 flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-2 min-w-0">
+            <h3 className="text-sm font-semibold text-gray-900">Live preview</h3>
+            <select
+              aria-label="Preview page"
+              value={previewRoute}
+              onChange={(event) => {
+                previewScrollRef.current = 0;
+                setPreviewRoute(event.target.value as PreviewRouteKey);
+              }}
+              className="rounded-md border border-gray-300 bg-white px-2 py-1 text-xs font-medium text-gray-700"
+            >
+              {PREVIEW_ROUTES.map((route) => (
+                <option key={route.page} value={route.page}>
+                  {route.label}
+                </option>
+              ))}
+              {customPagesList.length > 0 && (
+                <optgroup label="Custom pages">
+                  {customPagesList.map((customPage) => (
+                    <option key={customPage.id} value={customNavKey(customPage.id)}>
+                      {customPage.title} (/{customPage.slug}){customPage.status === 'draft' ? ' · draft' : ''}
+                    </option>
+                  ))}
+                </optgroup>
               )}
-              {isPreviewExpanded && isDirty && (
-                <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">
-                  Unsaved draft
-                </span>
-              )}
-            </div>
-            <p className="text-xs text-gray-500">
-              {isPreviewExpanded
-                ? 'Expanded preview — switch back to Mobile or click Back to editor to adjust settings.'
-                : 'Updates as you edit — expand to Tablet or Desktop to inspect wider layouts.'}
-            </p>
+            </select>
+            {isPreviewExpanded && isDirty && (
+              <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">
+                Unsaved draft
+              </span>
+            )}
           </div>
           <div className="flex flex-wrap items-center gap-2">
             <div
@@ -1854,9 +2430,19 @@ export default function AdminSiteContent() {
             }
           >
             <iframe
-              key={`${activePage}-${previewToken}`}
-              title={`Preview ${activeTab.label}`}
+              ref={previewIframeRef}
+              title={`Preview ${previewLabel}`}
               src={`${previewHref}?cmsPreview=1&preview=${previewToken}`}
+              onLoad={() => {
+                const targetY = previewScrollRef.current;
+                if (targetY > 0) {
+                  try {
+                    previewIframeRef.current?.contentWindow?.scrollTo({ top: targetY, behavior: 'instant' as ScrollBehavior });
+                  } catch {
+                    // Ignore cross-origin scroll restore errors.
+                  }
+                }
+              }}
               className={
                 previewViewport === 'tablet'
                   ? 'w-full max-w-[768px] h-[calc(100vh-14rem)] min-h-[560px] rounded-md border border-gray-200 bg-white shadow-sm'

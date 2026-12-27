@@ -42,6 +42,7 @@ describe('ErrorBoundary Component', () => {
     
     expect(screen.getByText('Something went wrong')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Refresh Page' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Report this problem' })).toBeInTheDocument();
   });
 
   it('keeps a reload control when a custom fallback is provided', () => {

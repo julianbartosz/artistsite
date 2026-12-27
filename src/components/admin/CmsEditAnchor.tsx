@@ -3,7 +3,8 @@
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { useSession } from 'next-auth/react';
-import { cmsEditHref, CMS_EDIT_TARGETS } from '@/lib/cms-edit-map';
+import { cmsEditHref, resolveCmsEditTarget } from '@/lib/cms-edit-map';
+import SiteFeedbackModal from '@/components/SiteFeedbackModal';
 
 const CMS_EDIT_MODE_KEY = 'artistsite.cmsEditMode';
 const CMS_EDIT_MODE_EVENT = 'artistsite:cms-edit-mode';
@@ -67,7 +68,8 @@ export default function CmsEditAnchor({ targetKey, fixed = false }: CmsEditAncho
   const { data: session, status } = useSession();
   const { enabled, setMode } = useCmsEditMode();
   const [inPreviewFrame, setInPreviewFrame] = useState(false);
-  const target = CMS_EDIT_TARGETS[targetKey];
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const target = resolveCmsEditTarget(targetKey);
   const isAdmin = Boolean(session?.user?.isAdmin);
 
   useEffect(() => {
@@ -86,24 +88,36 @@ export default function CmsEditAnchor({ targetKey, fixed = false }: CmsEditAncho
 
   if (fixed) {
     return (
-      <div className="pointer-events-none fixed bottom-4 right-4 z-40 flex flex-col items-end gap-2 md:bottom-6 md:right-6">
-        {enabled && (
-          <Link
-            href={cmsEditHref(targetKey)}
-            className="pointer-events-auto inline-flex min-h-11 items-center rounded-full border border-gray-300 bg-white/95 px-4 py-2 text-xs font-medium text-gray-800 shadow-sm hover:bg-white"
+      <>
+        <div className="pointer-events-none fixed bottom-4 right-4 z-40 flex flex-col items-end gap-2 md:bottom-6 md:right-6">
+          {enabled && (
+            <>
+              <button
+                type="button"
+                onClick={() => setFeedbackOpen(true)}
+                className="pointer-events-auto inline-flex min-h-11 items-center rounded-full border border-gray-300 bg-white/95 px-4 py-2 text-xs font-medium text-gray-800 shadow-sm hover:bg-white"
+              >
+                Report a problem
+              </button>
+              <Link
+                href={cmsEditHref(targetKey)}
+                className="pointer-events-auto inline-flex min-h-11 items-center rounded-full border border-gray-300 bg-white/95 px-4 py-2 text-xs font-medium text-gray-800 shadow-sm hover:bg-white"
+              >
+                {target.label}
+              </Link>
+            </>
+          )}
+          <button
+            type="button"
+            onClick={() => setMode(!enabled)}
+            className="pointer-events-auto inline-flex min-h-11 items-center rounded-full border border-gray-900 bg-gray-900 px-4 py-2 text-xs font-medium text-white shadow-sm hover:bg-gray-800"
+            aria-pressed={enabled}
           >
-            {target.label}
-          </Link>
-        )}
-        <button
-          type="button"
-          onClick={() => setMode(!enabled)}
-          className="pointer-events-auto inline-flex min-h-11 items-center rounded-full border border-gray-900 bg-gray-900 px-4 py-2 text-xs font-medium text-white shadow-sm hover:bg-gray-800"
-          aria-pressed={enabled}
-        >
-          {enabled ? 'Done editing' : 'Edit site'}
-        </button>
-      </div>
+            {enabled ? 'Done editing' : 'Edit site'}
+          </button>
+        </div>
+        <SiteFeedbackModal open={feedbackOpen} onClose={() => setFeedbackOpen(false)} mode="artist" />
+      </>
     );
   }
 

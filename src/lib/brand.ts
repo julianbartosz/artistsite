@@ -23,7 +23,12 @@ export function brandAssetVersion(identity: BrandIdentity): string {
     identity.theme.primaryColor,
     identity.theme.accentColor,
     identity.theme.fontPreset,
+    identity.theme.headingFont,
+    identity.theme.bodyFont,
     identity.theme.pageTone,
+    identity.theme.canvasColor,
+    identity.theme.textColor,
+    identity.theme.headingColorMode,
   ].join('|');
   let hash = 5381;
   for (let index = 0; index < source.length; index += 1) {
