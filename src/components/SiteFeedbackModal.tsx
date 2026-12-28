@@ -5,7 +5,6 @@ import { createPortal } from 'react-dom';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { SessionContext } from 'next-auth/react';
-import { mutate } from 'swr';
 import { CheckCircle2, Image as ImageIcon, X } from 'lucide-react';
 import {
   collectBrowserContext,
@@ -152,7 +151,7 @@ function SiteFeedbackModalDialog({
             ? 'Saved in Inbox → Site feedback and emailed to your developer.'
             : 'Saved in Studio under Inbox → Site feedback.',
         );
-        void mutate('/api/admin/stats');
+        void import('swr').then(({ mutate }) => mutate('/api/admin/stats')).catch(() => undefined);
         onSubmitted?.(refNumber);
       } else {
         const res = await fetch('/api/site-feedback', {

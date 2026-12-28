@@ -2,6 +2,8 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import useSWR from 'swr';
+import { VariantImg } from '@/components/OptimizedImage';
 import {
   Award,
   Calculator,
@@ -117,17 +119,45 @@ function jobToForm(job: StudioJobRecord): JobFormState {
   };
 }
 
+const jobsSwrFetcher = async (url: string) => {
+  const res = await fetch(url);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Failed to load jobs');
+  return data as {
+    jobs?: StudioJobRecord[];
+    templates?: JobTemplate[];
+    commissionSettings?: CommissionSettings;
+  };
+};
+
 export default function AdminJobs({ initialJobId, onJobIdConsumed }: AdminJobsProps) {
-  const [jobs, setJobs] = useState<StudioJobRecord[]>([]);
-  const [templates, setTemplates] = useState<JobTemplate[]>([]);
-  const [commissionSettings, setCommissionSettings] = useState<CommissionSettings>({
-    status: 'open',
-    note: '',
-    defaultLicense: 'personal',
-    blackoutStart: '',
-    blackoutEnd: '',
+  const {
+    data: jobsData,
+    error: jobsError,
+    isLoading: jobsSwrLoading,
+    mutate: mutateJobs,
+  } = useSWR('/api/admin/jobs', jobsSwrFetcher, {
+    revalidateOnFocus: false,
+    dedupingInterval: 10_000,
   });
-  const [loading, setLoading] = useState(true);
+  const jobs = useMemo<StudioJobRecord[]>(
+    () => (Array.isArray(jobsData?.jobs) ? jobsData.jobs : []),
+    [jobsData],
+  );
+  const templates = useMemo<JobTemplate[]>(
+    () => (Array.isArray(jobsData?.templates) ? jobsData.templates : []),
+    [jobsData],
+  );
+  const [commissionSettings, setCommissionSettings] = useState<CommissionSettings>(() => (
+    jobsData?.commissionSettings ?? {
+      status: 'open',
+      note: '',
+      defaultLicense: 'personal',
+      blackoutStart: '',
+      blackoutEnd: '',
+    }
+  ));
+  const loading = jobsSwrLoading && !jobsData;
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [search, setSearch] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(initialJobId ?? null);
@@ -155,18 +185,33 @@ export default function AdminJobs({ initialJobId, onJobIdConsumed }: AdminJobsPr
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const [templatesDraft, setTemplatesDraft] = useState<JobTemplate[]>([]);
 
+  useEffect(() => {
+    if (jobsData?.commissionSettings) {
+      setCommissionSettings(jobsData.commissionSettings);
+    }
+  }, [jobsData?.commissionSettings]);
+
+  useEffect(() => {
+    if (jobsError) {
+      setFeedback({
+        kind: 'error',
+        text: jobsError instanceof Error ? jobsError.message : 'Failed to load studio jobs',
+      });
+    }
+  }, [jobsError]);
+
+  useEffect(() => {
+    if (!jobsData) return;
+    if (selectedId && jobs.some((j) => j.id === selectedId)) return;
+    if (!creating && jobs.length > 0 && !selectedId) {
+      setSelectedId(jobs[0].id);
+    }
+  }, [jobsData, jobs, selectedId, creating]);
+
   const loadJobs = useCallback(async (selectIdAfter?: string | null) => {
-    setLoading(true);
     try {
-      const res = await fetch('/api/admin/jobs', { cache: 'no-store' });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to load jobs');
-      const loadedJobs: StudioJobRecord[] = Array.isArray(data.jobs) ? data.jobs : [];
-      setJobs(loadedJobs);
-      setTemplates(Array.isArray(data.templates) ? data.templates : []);
-      if (data.commissionSettings) {
-        setCommissionSettings(data.commissionSettings);
-      }
+      const data = await mutateJobs();
+      const loadedJobs: StudioJobRecord[] = Array.isArray(data?.jobs) ? data.jobs : [];
       const targetId = selectIdAfter ?? selectedId;
       if (targetId && loadedJobs.some((j) => j.id === targetId)) {
         setSelectedId(targetId);
@@ -178,13 +223,10 @@ export default function AdminJobs({ initialJobId, onJobIdConsumed }: AdminJobsPr
         kind: 'error',
         text: err instanceof Error ? err.message : 'Failed to load studio jobs',
       });
-    } finally {
-      setLoading(false);
     }
-  }, [creating, selectedId]);
+  }, [creating, mutateJobs, selectedId]);
 
   useEffect(() => {
-    void loadJobs(initialJobId ?? null);
     if (initialJobId) {
       setSelectedId(initialJobId);
       setCreating(false);
@@ -414,7 +456,10 @@ export default function AdminJobs({ initialJobId, onJobIdConsumed }: AdminJobsPr
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Could not save templates');
-      setTemplates(data.templates);
+      void mutateJobs(
+        (current) => (current ? { ...current, templates: data.templates } : current),
+        { revalidate: false },
+      );
       setTemplatesOpen(false);
       setFeedback({ kind: 'success', text: 'Job templates saved.' });
     } catch (err) {
@@ -1160,10 +1205,10 @@ export default function AdminJobs({ initialJobId, onJobIdConsumed }: AdminJobsPr
                           </div>
                           <p className="mt-1 text-sm text-gray-800 whitespace-pre-wrap">{entry.message}</p>
                           {entry.imageUrl && (
-                            /* eslint-disable-next-line @next/next/no-img-element */
-                            <img
+                            <VariantImg
                               src={entry.imageUrl}
                               alt="Progress proof"
+                              variantSize="md"
                               className="mt-2 max-h-48 rounded-md border border-gray-200 object-contain"
                             />
                           )}

@@ -2,7 +2,8 @@
 
 import React, { FormEvent, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { adminSettingFieldHref } from '@/components/AdminSettings';
+import { adminSettingFieldHref } from '@/lib/cms-edit-map';
+import { VariantImg } from '@/components/OptimizedImage';
 import MediaImageField from '@/components/admin/MediaImageField';
 import { EditorSection, HtmlField, TextField, reorder } from '@/components/admin/EditorFields';
 import { useUnsavedChangesGuard } from '@/components/admin/useUnsavedChangesGuard';
@@ -388,7 +389,9 @@ function BlockFields({
           </label>
           {block.productId && (
             <div className="flex gap-4">
-              {block.imageUrl && <img src={block.imageUrl} alt="" className="h-20 w-20 flex-none rounded border border-gray-200 object-cover" />}
+              {block.imageUrl && (
+                <VariantImg src={block.imageUrl} alt="" variantSize="thumb" className="h-20 w-20 flex-none rounded border border-gray-200 object-cover" />
+              )}
               <div className="grid flex-1 grid-cols-1 gap-4 md:grid-cols-3">
                 <TextField label="Title" value={block.title} onChange={(title) => onChange({ ...block, title })} maxLength={200} />
                 <TextField label="Price line" value={block.priceLabel} onChange={(priceLabel) => onChange({ ...block, priceLabel })} maxLength={80} placeholder="Optional" />

@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { VariantImg } from '@/components/OptimizedImage';
 import {
   Award,
   Calendar,
@@ -462,10 +463,10 @@ export default function ProposalPageClient({
                       </div>
                       <p className="text-sm whitespace-pre-wrap text-gray-800">{entry.message}</p>
                       {entry.imageUrl && (
-                        /* eslint-disable-next-line @next/next/no-img-element */
-                        <img
+                        <VariantImg
                           src={entry.imageUrl}
                           alt="Studio work in progress"
+                          variantSize="md"
                           className="max-h-96 w-auto rounded-lg border border-gray-200 object-contain"
                         />
                       )}

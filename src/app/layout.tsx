@@ -174,7 +174,10 @@ export default async function RootLayout({
       </head>
       <body className="antialiased">
         <AuthProvider>
-          <AnalyticsProvider>
+          <AnalyticsProvider
+            ga4MeasurementId={siteShell.analytics.ga4MeasurementId}
+            facebookPixelId={siteShell.analytics.facebookPixelId}
+          >
             <CartProvider>
               <ErrorBoundary showDetails={process.env.NODE_ENV === 'development'}>
                 <div className="contents">

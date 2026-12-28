@@ -29,15 +29,51 @@ const AnalyticsContext = createContext<AnalyticsContextType | null>(null)
 
 interface AnalyticsProviderProps {
   children: ReactNode
+  ga4MeasurementId?: string
+  facebookPixelId?: string
 }
 
-export function AnalyticsProvider({ children }: AnalyticsProviderProps) {
+function initializeAnalyticsScripts(measurementId: string, pixelId: string) {
+  if (measurementId) {
+    GA4Analytics.initialize(measurementId)
+  }
+
+  if (!pixelId || typeof window === 'undefined') return
+
+  const w = window as typeof window & { fbq?: (...args: unknown[]) => void; _fbq?: (...args: unknown[]) => void }
+  if (w.fbq) {
+    w.fbq('init', pixelId)
+    return
+  }
+
+  const script = document.createElement('script')
+  script.async = true
+  script.src = 'https://connect.facebook.net/en_US/fbevents.js'
+  script.onload = () => {
+    const fbq = (...args: unknown[]) => {
+      if (w.fbq) w.fbq(...args)
+    }
+    w.fbq = w.fbq || fbq
+    w._fbq = w._fbq || w.fbq
+    w.fbq('init', pixelId)
+    w.fbq('track', 'PageView')
+  }
+  document.head.appendChild(script)
+}
+
+export function AnalyticsProvider({
+  children,
+  ga4MeasurementId,
+  facebookPixelId,
+}: AnalyticsProviderProps) {
   const { data: session, status } = useSession()
   const pathname = usePathname()
   const lastTrackedPathRef = useRef<string | null>(null)
+  const scriptsInitializedRef = useRef(false)
 
   const isAdminSession = Boolean(session?.user?.isAdmin)
   const isTrackingEnabled = status !== 'loading' && !isAdminSession && !isIgnoredAnalyticsRoute(pathname)
+  const sessionUserId = session?.user?.id
 
   // Keep funnel suppression synchronously aligned with session/route state so
   // child mount effects never fire events for admin sessions or Studio previews.
@@ -47,52 +83,36 @@ export function AnalyticsProvider({ children }: AnalyticsProviderProps) {
     ConversionFunnels.setSuppressed(!isTrackingEnabled)
     if (!isTrackingEnabled || ConversionFunnels.isTrackingSuppressed()) return
 
-    fetch('/api/config/public')
-      .then((response) => response.json())
-      .then((config) => {
-        const measurementId = typeof config.NEXT_PUBLIC_GA4_MEASUREMENT_ID === 'string'
-          ? config.NEXT_PUBLIC_GA4_MEASUREMENT_ID.trim()
-          : ''
-        if (measurementId) {
-          GA4Analytics.initialize(measurementId)
-        }
-
-        const pixelId = typeof config.FACEBOOK_PIXEL_ID === 'string' ? config.FACEBOOK_PIXEL_ID.trim() : ''
-        if (!pixelId || typeof window === 'undefined') return
-
-        const w = window as typeof window & { fbq?: (...args: unknown[]) => void; _fbq?: (...args: unknown[]) => void }
-        if (w.fbq) {
-          w.fbq('init', pixelId)
-          return
-        }
-
-        const script = document.createElement('script')
-        script.async = true
-        script.src = 'https://connect.facebook.net/en_US/fbevents.js'
-        script.onload = () => {
-          const fbq = (...args: unknown[]) => {
-            if (w.fbq) w.fbq(...args)
-          }
-          w.fbq = w.fbq || fbq
-          w._fbq = w._fbq || w.fbq
-          w.fbq('init', pixelId)
-          w.fbq('track', 'PageView')
-        }
-        document.head.appendChild(script)
-      })
-      .catch(() => undefined)
+    if (!scriptsInitializedRef.current) {
+      scriptsInitializedRef.current = true
+      const hasServerConfig = ga4MeasurementId !== undefined || facebookPixelId !== undefined
+      if (hasServerConfig) {
+        initializeAnalyticsScripts((ga4MeasurementId || '').trim(), (facebookPixelId || '').trim())
+      } else {
+        fetch('/api/config/public')
+          .then((response) => response.json())
+          .then((config) => {
+            const measurementId = typeof config.NEXT_PUBLIC_GA4_MEASUREMENT_ID === 'string'
+              ? config.NEXT_PUBLIC_GA4_MEASUREMENT_ID.trim()
+              : ''
+            const pixelId = typeof config.FACEBOOK_PIXEL_ID === 'string' ? config.FACEBOOK_PIXEL_ID.trim() : ''
+            initializeAnalyticsScripts(measurementId, pixelId)
+          })
+          .catch(() => undefined)
+      }
+    }
 
     // Initialize ConversionFunnels system
     ConversionFunnels.initialize()
 
     // Set user properties if a non-admin collector is logged in
-    if (session?.user) {
+    if (sessionUserId) {
       GA4Analytics.setUserProperties({
-        user_id: session.user.id,
+        user_id: sessionUserId,
         user_type: 'authenticated',
       })
     }
-  }, [isTrackingEnabled, session?.user])
+  }, [isTrackingEnabled, sessionUserId, ga4MeasurementId, facebookPixelId])
 
   useEffect(() => {
     if (!isTrackingEnabled || ConversionFunnels.isTrackingSuppressed()) return
@@ -123,8 +143,6 @@ export function AnalyticsProvider({ children }: AnalyticsProviderProps) {
       })
     }
   }, [isTrackingEnabled, pathname, session?.user?.id])
-
-  const sessionUserId = session?.user?.id
 
   const contextValue = useMemo<AnalyticsContextType>(() => ({
     trackEvent: GA4Analytics.trackEvent,

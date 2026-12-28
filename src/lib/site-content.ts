@@ -1,15 +1,16 @@
 import 'server-only';
+import { cache } from 'react';
 import { revalidatePath, unstable_noStore as noStore } from 'next/cache';
-import { getConfig, setConfigMany } from '@/lib/config';
+import { getConfig, getConfigMany, setConfigMany } from '@/lib/config';
 import {
   getCmsPreviewSnapshot,
   isCmsPreviewActive,
   mergePreviewPageContent,
   sanitizeSiteContentHtmlFields,
 } from '@/lib/cms-preview';
+import { PAGE_SCHEMAS } from '@/lib/site-content-schemas';
 import {
   SITE_CONTENT_KEYS,
-  PAGE_SCHEMAS,
   SITE_CONTENT_DEFAULTS,
   isMeaningfulSiteText,
   type CustomPageContent,
@@ -18,7 +19,14 @@ import {
 } from '@/lib/site-content-shared';
 
 export * from '@/lib/site-content-shared';
+export * from '@/lib/site-content-schemas';
 export { sanitizeSiteContentHtmlFields };
+
+const requestCache = typeof cache === 'function'
+  ? cache
+  : (<T extends (...args: never[]) => unknown>(fn: T) => fn);
+
+const parsedContentCache = new Map<SiteContentPage, { raw: string; value: SiteContentByPage[SiteContentPage] }>();
 
 export function mergePageContent(defaults: unknown, parsed: unknown): unknown {
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return defaults;
@@ -52,14 +60,20 @@ export function mergePageContent(defaults: unknown, parsed: unknown): unknown {
 }
 
 function parseStoredContent<T extends SiteContentPage>(page: T, raw: string | undefined): SiteContentByPage[T] {
-  const schema = PAGE_SCHEMAS[page];
   const defaults = SITE_CONTENT_DEFAULTS[page];
-
   if (!raw) return defaults;
 
+  const cached = parsedContentCache.get(page);
+  if (cached && cached.raw === raw) {
+    return cached.value as SiteContentByPage[T];
+  }
+
+  const schema = PAGE_SCHEMAS[page];
   try {
     const parsed = JSON.parse(raw);
-    return schema.parse(mergePageContent(defaults, parsed)) as SiteContentByPage[T];
+    const validated = schema.parse(mergePageContent(defaults, parsed)) as SiteContentByPage[T];
+    parsedContentCache.set(page, { raw, value: validated });
+    return validated;
   } catch {
     return defaults;
   }
@@ -70,36 +84,48 @@ export async function getPublishedSiteContent<T extends SiteContentPage>(page: T
   return parseStoredContent(page, await getConfig(SITE_CONTENT_KEYS[page]));
 }
 
-export async function getSiteContent<T extends SiteContentPage>(page: T): Promise<SiteContentByPage[T]> {
+const getRequestSiteContent = requestCache(async (page: SiteContentPage): Promise<SiteContentByPage[SiteContentPage]> => {
   noStore();
-  const persisted = await getPublishedSiteContent(page);
-  const previewSnapshot = await getCmsPreviewSnapshot();
+  const [persisted, previewSnapshot] = await Promise.all([
+    getPublishedSiteContent(page),
+    getCmsPreviewSnapshot(),
+  ]);
   return mergePreviewPageContent(page, persisted, previewSnapshot);
+});
+
+export async function getSiteContent<T extends SiteContentPage>(page: T): Promise<SiteContentByPage[T]> {
+  return (await getRequestSiteContent(page)) as SiteContentByPage[T];
 }
+
+const getRequestCustomPageBySlug = requestCache(
+  async (slug: string, allowAdminDraft: boolean): Promise<CustomPageContent | null> => {
+    noStore();
+    const normalized = slug.trim().toLowerCase();
+    if (!normalized) return null;
+    const [customPages, previewActive] = await Promise.all([
+      getSiteContent('customPages'),
+      isCmsPreviewActive(),
+    ]);
+    const found = customPages.pages.find((page) => page.slug.toLowerCase() === normalized);
+    if (!found) return null;
+    if (found.status === 'published' || previewActive) return found;
+    if (allowAdminDraft) {
+      const [{ getServerSession }, { authOptions }] = await Promise.all([
+        import('next-auth'),
+        import('@/lib/auth'),
+      ]);
+      const session = await getServerSession(authOptions);
+      if (session?.user?.isAdmin) return found;
+    }
+    return null;
+  },
+);
 
 export async function getCustomPageBySlug(
   slug: string,
   options?: { allowAdminDraft?: boolean },
 ): Promise<CustomPageContent | null> {
-  noStore();
-  const normalized = slug.trim().toLowerCase();
-  if (!normalized) return null;
-  const [customPages, previewActive] = await Promise.all([
-    getSiteContent('customPages'),
-    isCmsPreviewActive(),
-  ]);
-  const found = customPages.pages.find((page) => page.slug.toLowerCase() === normalized);
-  if (!found) return null;
-  if (found.status === 'published' || previewActive) return found;
-  if (options?.allowAdminDraft) {
-    const [{ getServerSession }, { authOptions }] = await Promise.all([
-      import('next-auth'),
-      import('@/lib/auth'),
-    ]);
-    const session = await getServerSession(authOptions);
-    if (session?.user?.isAdmin) return found;
-  }
-  return null;
+  return getRequestCustomPageBySlug(slug, Boolean(options?.allowAdminDraft));
 }
 
 export function revalidateSiteContent(page: SiteContentPage): void {
@@ -157,16 +183,15 @@ export async function getAllPublicSiteContent(): Promise<SiteContentByPage> {
 
 /** Studio editor must always hydrate from published truth, never an unsaved preview snapshot. */
 export async function getAllAdminSiteContent(): Promise<SiteContentByPage> {
-  const [identity, home, bio, contact, portfolio, shop, blog, customPages] = await Promise.all([
-    getPublishedSiteContent('identity'),
-    getPublishedSiteContent('home'),
-    getPublishedSiteContent('bio'),
-    getPublishedSiteContent('contact'),
-    getPublishedSiteContent('portfolio'),
-    getPublishedSiteContent('shop'),
-    getPublishedSiteContent('blog'),
-    getPublishedSiteContent('customPages'),
-  ]);
-
-  return { identity, home, bio, contact, portfolio, shop, blog, customPages };
+  const rawByKey = await getConfigMany(Object.values(SITE_CONTENT_KEYS));
+  return {
+    identity: parseStoredContent('identity', rawByKey[SITE_CONTENT_KEYS.identity]),
+    home: parseStoredContent('home', rawByKey[SITE_CONTENT_KEYS.home]),
+    bio: parseStoredContent('bio', rawByKey[SITE_CONTENT_KEYS.bio]),
+    contact: parseStoredContent('contact', rawByKey[SITE_CONTENT_KEYS.contact]),
+    portfolio: parseStoredContent('portfolio', rawByKey[SITE_CONTENT_KEYS.portfolio]),
+    shop: parseStoredContent('shop', rawByKey[SITE_CONTENT_KEYS.shop]),
+    blog: parseStoredContent('blog', rawByKey[SITE_CONTENT_KEYS.blog]),
+    customPages: parseStoredContent('customPages', rawByKey[SITE_CONTENT_KEYS.customPages]),
+  };
 }

@@ -1,19 +1,22 @@
 'use client';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { useSession, signOut } from 'next-auth/react';
 import { useCart } from '@/components/CartContext';
 import { CartDrawer } from '@/components/CartDrawer';
-import type { CustomPageContent, SiteIdentityContent } from '@/lib/site-content-shared';
+import { VariantImg } from '@/components/OptimizedImage';
+import type { CustomPageNavItem, SiteIdentityContent } from '@/lib/site-content-shared';
 import { DEFAULT_SITE_IDENTITY, headerDisplayName, navItemIsActive, normalizeHexColor, visibleNavItems } from '@/lib/site-content-shared';
 import CmsEditAnchor from '@/components/admin/CmsEditAnchor';
 import { AnnouncementBar, resolveAnnouncementColors, SectionEdgeDivider } from '@/components/BrandChrome';
-import SiteFeedbackModal from '@/components/SiteFeedbackModal';
+
+const SiteFeedbackModal = dynamic(() => import('@/components/SiteFeedbackModal'), { ssr: false });
 
 type HeaderProps = {
   siteIdentity?: SiteIdentityContent;
-  customPages?: CustomPageContent[];
+  customPages?: CustomPageNavItem[];
   includeDraftNav?: boolean;
 };
 
@@ -112,9 +115,11 @@ export function Header({
       className={`inline-flex max-w-full min-w-0 ${centered ? 'flex-col items-center text-center' : 'flex-col items-start'}`}
     >
       {siteIdentity.logoImage && !showLogoWithName ? (
-        <img
+        <VariantImg
           src={siteIdentity.logoImage}
           alt={fullSiteName}
+          variantSize="thumb"
+          priority
           className={`${centered ? 'h-10 sm:h-12 object-center' : 'h-9 sm:h-11 object-left'} w-auto max-w-[min(16rem,64vw)] object-contain`}
         />
       ) : (
@@ -128,9 +133,11 @@ export function Header({
             {siteName}
           </span>
           {showLogoWithName && (
-            <img
+            <VariantImg
               src={siteIdentity.logoImage}
               alt=""
+              variantSize="thumb"
+              priority
               aria-hidden="true"
               className="h-7 w-7 sm:h-8 sm:w-8 shrink-0 object-contain"
             />
@@ -518,7 +525,7 @@ export function Header({
 
       {/* Cart Drawer */}
       <CartDrawer />
-      <SiteFeedbackModal open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
+      {feedbackOpen && <SiteFeedbackModal open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />}
     </>
   );
 }

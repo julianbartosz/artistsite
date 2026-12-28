@@ -166,51 +166,6 @@ const nextConfig: NextConfig = {
       }
     }
 
-    // Performance optimizations for production browser bundles only.
-    if (!dev && !isServer) {
-      // Enable proper code splitting
-      config.optimization = {
-        ...config.optimization,
-        splitChunks: {
-          chunks: 'all',
-          minSize: 20000,
-          maxSize: 244000,
-          cacheGroups: {
-            default: {
-              minChunks: 2,
-              priority: -20,
-              reuseExistingChunk: true,
-            },
-            vendor: {
-              test: /[\\/]node_modules[\\/]/,
-              name: 'vendors',
-              priority: -10,
-              chunks: 'all',
-            },
-            // Separate chunk for large libraries
-            editor: {
-              test: /[\\/]node_modules[\\/](@tiptap|@tinymce)[\\/]/,
-              name: 'editor',
-              priority: 10,
-              chunks: 'async',
-            },
-            markdown: {
-              test: /[\\/]node_modules[\\/](@mdx-js|remark|rehype)[\\/]/,
-              name: 'markdown',
-              priority: 10,
-              chunks: 'async',
-            },
-            analytics: {
-              test: /[\\/]node_modules[\\/](web-vitals|ga4)[\\/]/,
-              name: 'analytics',
-              priority: 10,
-              chunks: 'async',
-            },
-          },
-        },
-      };
-    }
-
     return config;
   },
 };

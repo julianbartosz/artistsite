@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
-import PostMedia from '@/components/PostMedia';
+import PostMedia from "@/components/PostMedia";
+import { VariantImg } from "@/components/OptimizedImage";
 import UpdateQuickLook, { type UpdateQuickLookPost } from '@/components/UpdateQuickLook';
 import { updatesPostPath } from '@/lib/site-content-shared';
 
@@ -111,7 +112,7 @@ export default function SavedUpdatesPanel({
               ) : post.coverImage ? (
                 <button type="button" className="block w-full text-left" onClick={() => setActivePost(post)}>
                   <div className="relative aspect-square overflow-hidden bg-gray-100">
-                    <img src={post.coverImage} alt={post.title} className="h-full w-full object-cover" />
+                    <VariantImg src={post.coverImage} alt={post.title} variantSize="thumb" className="h-full w-full object-cover" />
                   </div>
                 </button>
               ) : (

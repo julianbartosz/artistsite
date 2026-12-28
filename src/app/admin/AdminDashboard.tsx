@@ -30,12 +30,9 @@ import {
   Sparkles,
   Flag,
 } from 'lucide-react';
-import SiteFeedbackModal from '@/components/SiteFeedbackModal';
+import { adminSettingFieldId } from '@/lib/cms-edit-map';
 
-/** Keep in sync with `adminSettingFieldId` in AdminSettings (avoid static-importing the Settings panel). */
-function adminSettingFieldId(key: string): string {
-  return `setting-${key}`;
-}
+const SiteFeedbackModal = dynamic(() => import('@/components/SiteFeedbackModal'), { ssr: false });
 
 function TabPanelFallback() {
   return (
@@ -109,6 +106,47 @@ const AdminTickets = dynamic(() => import('@/components/AdminTickets'), {
   loading: () => <TabPanelFallback />,
   ssr: false,
 });
+
+const preloadedTabChunks = new Set<string>();
+
+function preloadAdminTab(tab: AdminTab) {
+  if (preloadedTabChunks.has(tab)) return;
+  preloadedTabChunks.add(tab);
+  switch (tab) {
+    case 'pages':
+      void import('@/components/AdminSiteContent');
+      break;
+    case 'products':
+    case 'portfolio':
+    case 'posts':
+      void import('@/components/AdminContentManager');
+      break;
+    case 'orders':
+      void import('@/components/AdminOrders');
+      break;
+    case 'markets':
+      void import('@/components/AdminMarkets');
+      break;
+    case 'newsletter':
+    case 'automations':
+      void import('@/components/AdminNewsletter');
+      break;
+    case 'marketing':
+      void import('@/components/UnifiedMarketingDashboard');
+      break;
+    case 'inbox':
+      void import('@/components/StudioInboxPanel');
+      break;
+    case 'analytics':
+      void import('@/components/AnalyticsDashboard');
+      break;
+    case 'settings':
+      void import('@/components/AdminSettings');
+      break;
+    default:
+      break;
+  }
+}
 
 const fetcher = async (url: string) => {
   const res = await fetch(url);
@@ -802,6 +840,8 @@ export default function AdminDashboard({ initialTab = null }: AdminDashboardProp
                       aria-current={isActive ? 'true' : undefined}
                       aria-expanded={isActive}
                       aria-controls={isActive ? 'admin-group-tabs' : undefined}
+                      onMouseEnter={() => preloadAdminTab(group.tabs[0])}
+                      onFocus={() => preloadAdminTab(group.tabs[0])}
                       onClick={() => selectGroup(group.id)}
                       className={`inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-xs font-semibold uppercase tracking-wide transition-colors ${
                         isActive
@@ -824,6 +864,8 @@ export default function AdminDashboard({ initialTab = null }: AdminDashboardProp
               type="button"
               id="admin-tab-settings"
               aria-current={activeTab === 'settings' ? 'page' : undefined}
+              onMouseEnter={() => preloadAdminTab('settings')}
+              onFocus={() => preloadAdminTab('settings')}
               onClick={() => selectTab('settings')}
               className={`hidden items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm font-medium transition-colors md:inline-flex ${
                 activeTab === 'settings'
@@ -877,6 +919,8 @@ export default function AdminDashboard({ initialTab = null }: AdminDashboardProp
                   id={`admin-tab-${tab.key}`}
                   aria-selected={activeTab === tab.key}
                   aria-controls={`admin-panel-${tab.key}`}
+                  onMouseEnter={() => preloadAdminTab(tab.key)}
+                  onFocus={() => preloadAdminTab(tab.key)}
                   onClick={() => selectTab(tab.key)}
                   className={`inline-flex flex-shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 py-2 text-sm font-medium ${
                     activeTab === tab.key
@@ -1226,13 +1270,15 @@ export default function AdminDashboard({ initialTab = null }: AdminDashboardProp
         </div>
       </footer>
 
-      <SiteFeedbackModal
-        open={feedbackOpen}
-        onClose={() => setFeedbackOpen(false)}
-        mode="artist"
-        onSubmitted={() => setFeedbackRefreshKey((current) => current + 1)}
-        onOpenFeedbackList={() => selectTab('inbox', undefined, { view: 'feedback' })}
-      />
+      {feedbackOpen && (
+        <SiteFeedbackModal
+          open={feedbackOpen}
+          onClose={() => setFeedbackOpen(false)}
+          mode="artist"
+          onSubmitted={() => setFeedbackRefreshKey((current) => current + 1)}
+          onOpenFeedbackList={() => selectTab('inbox', undefined, { view: 'feedback' })}
+        />
+      )}
 
       <nav
         className="safe-area-bottom fixed inset-x-0 bottom-0 z-40 border-t border-gray-200 bg-white/95 backdrop-blur md:hidden"

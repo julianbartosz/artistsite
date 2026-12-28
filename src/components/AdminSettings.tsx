@@ -368,13 +368,8 @@ function buildEditableDraft(records: SettingRecord[]): Record<string, string> {
   return applySettingFieldDefaults(raw);
 }
 
-export function adminSettingFieldId(key: string): string {
-  return `setting-${key}`;
-}
-
-export function adminSettingFieldHref(key: string): string {
-  return `/admin?tab=settings#${adminSettingFieldId(key)}`;
-}
+import { adminSettingFieldHref, adminSettingFieldId } from '@/lib/cms-edit-map';
+export { adminSettingFieldHref, adminSettingFieldId };
 
 function fieldDraftValue(field: SettingField, draft: Record<string, string>): string {
   const current = draft[field.key];

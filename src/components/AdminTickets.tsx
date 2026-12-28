@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { mutate } from 'swr';
+import useSWR, { mutate } from 'swr';
 import { Check, Copy, ExternalLink, MessageSquareWarning, Plus, Trash2 } from 'lucide-react';
+import { VariantImg } from '@/components/OptimizedImage';
 import MediaImageField from '@/components/admin/MediaImageField';
 import { SelectField, TextAreaField, TextField } from '@/components/admin/EditorFields';
 import {
@@ -119,6 +120,13 @@ function lastPublicPage(): string {
   }
 }
 
+const ticketsSwrFetcher = async (url: string) => {
+  const res = await fetch(url);
+  const data = await res.json().catch(() => null) as (TicketListResponse & { error?: string }) | null;
+  if (!res.ok) throw new Error(data?.error || 'Could not load site feedback.');
+  return data;
+};
+
 export default function AdminTickets({
   initialTicketId = null,
   hideIntro = false,
@@ -126,10 +134,22 @@ export default function AdminTickets({
   onOpenTicket,
   onOpenSettings,
 }: AdminTicketsProps) {
-  const [tickets, setTickets] = useState<DeveloperTicketRecord[]>([]);
-  const [developerEmailConfigured, setDeveloperEmailConfigured] = useState(true);
-  const [emailDeliveryMode, setEmailDeliveryMode] = useState<'smtp' | 'log' | 'unconfigured'>('log');
-  const [loading, setLoading] = useState(true);
+  const {
+    data: ticketsData,
+    error: ticketsSwrError,
+    isLoading: ticketsSwrLoading,
+    mutate: mutateTickets,
+  } = useSWR('/api/admin/tickets', ticketsSwrFetcher, {
+    revalidateOnFocus: false,
+    dedupingInterval: 10_000,
+  });
+  const tickets = useMemo<DeveloperTicketRecord[]>(
+    () => (Array.isArray(ticketsData?.tickets) ? ticketsData.tickets : []),
+    [ticketsData],
+  );
+  const developerEmailConfigured = ticketsData ? Boolean(ticketsData.developerEmailConfigured) : true;
+  const emailDeliveryMode: 'smtp' | 'log' | 'unconfigured' = ticketsData?.emailDeliveryMode || 'log';
+  const loading = ticketsSwrLoading && !ticketsData;
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [statusFilter, setStatusFilter] = useState<(typeof STATUS_FILTERS)[number]['value']>('open_work');
@@ -158,26 +178,26 @@ export default function AdminTickets({
     setFeedback(message);
   }, []);
 
+  useEffect(() => {
+    if (ticketsSwrError) {
+      setError(ticketsSwrError instanceof Error ? ticketsSwrError.message : 'Could not load site feedback.');
+    }
+  }, [ticketsSwrError]);
+
   const loadTickets = useCallback(async () => {
-    setLoading(true);
     setError(null);
     try {
-      const res = await fetch('/api/admin/tickets', { cache: 'no-store' });
-      const data = await res.json().catch(() => null) as TicketListResponse & { error?: string } | null;
-      if (!res.ok) throw new Error(data?.error || 'Could not load site feedback.');
-      setTickets(Array.isArray(data?.tickets) ? data.tickets : []);
-      setDeveloperEmailConfigured(Boolean(data?.developerEmailConfigured));
-      setEmailDeliveryMode(data?.emailDeliveryMode || 'log');
+      await mutateTickets();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not load site feedback.');
-    } finally {
-      setLoading(false);
     }
-  }, []);
+  }, [mutateTickets]);
 
   useEffect(() => {
-    void loadTickets();
-  }, [loadTickets, refreshKey]);
+    if (refreshKey > 0) {
+      void mutateTickets();
+    }
+  }, [mutateTickets, refreshKey]);
 
   useEffect(() => {
     setSelectedId(initialTicketId);
@@ -244,9 +264,14 @@ export default function AdminTickets({
       const data = await res.json().catch(() => null);
       if (!res.ok) throw new Error(data?.error || 'Could not send report.');
       const ticket = data.ticket as DeveloperTicketRecord;
-      setTickets((current) => [ticket, ...current.filter((row) => row.id !== ticket.id)]);
-      setDeveloperEmailConfigured(Boolean(data.developerEmailConfigured));
-      if (data.emailDeliveryMode) setEmailDeliveryMode(data.emailDeliveryMode);
+      void mutateTickets(
+        (current) => ({
+          tickets: [ticket, ...(current?.tickets ?? []).filter((row) => row.id !== ticket.id)],
+          developerEmailConfigured: Boolean(data.developerEmailConfigured),
+          emailDeliveryMode: data.emailDeliveryMode || current?.emailDeliveryMode || 'log',
+        }),
+        { revalidate: false },
+      );
       setCreating(false);
       setSelectedId(ticket.id);
       onOpenTicket?.(ticket.id);
@@ -285,7 +310,10 @@ export default function AdminTickets({
       const data = await res.json().catch(() => null);
       if (!res.ok) throw new Error(data?.error || 'Could not update report.');
       const ticket = data.ticket as DeveloperTicketRecord;
-      setTickets((current) => current.map((row) => (row.id === ticket.id ? ticket : row)));
+      void mutateTickets(
+        (current) => (current ? { ...current, tickets: current.tickets.map((row) => (row.id === ticket.id ? ticket : row)) } : current),
+        { revalidate: false },
+      );
       if (payload.comment) {
         setComment('');
         setNotifyReporter(false);
@@ -315,7 +343,10 @@ export default function AdminTickets({
       const data = await res.json().catch(() => null);
       if (!res.ok) throw new Error(data?.error || 'Could not delete report.');
       const deletedNumber = selectedTicket.ticketNumber;
-      setTickets((current) => current.filter((row) => row.id !== selectedTicket.id));
+      void mutateTickets(
+        (current) => (current ? { ...current, tickets: current.tickets.filter((row) => row.id !== selectedTicket.id) } : current),
+        { revalidate: false },
+      );
       openTicket(null);
       showFeedback(`Deleted report ${deletedNumber}.`);
       void mutate('/api/admin/stats');
@@ -570,10 +601,10 @@ export default function AdminTickets({
             </dl>
 
             {selectedTicket.screenshotUrl && (
-              /* eslint-disable-next-line @next/next/no-img-element */
-              <img
+              <VariantImg
                 src={selectedTicket.screenshotUrl}
                 alt="Attached screenshot"
+                variantSize="md"
                 className="max-h-80 rounded-lg border border-gray-200 object-contain"
               />
             )}

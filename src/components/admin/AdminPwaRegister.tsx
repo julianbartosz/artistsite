@@ -2,10 +2,18 @@
 
 import { useEffect, useRef } from 'react';
 import { useSession } from 'next-auth/react';
+import useSWR from 'swr';
+
+const statsFetcher = async (url: string) => {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`Request failed with status ${response.status}`);
+  return response.json() as Promise<{ totalOrders?: number }>;
+};
 
 export default function AdminPwaRegister() {
-  const { data: session } = useSession();
+  const { data: session, status } = useSession();
   const lastOrderCountRef = useRef<number | null>(null);
+  const isAdmin = status === 'authenticated' && Boolean(session?.user?.isAdmin);
 
   useEffect(() => {
     if (typeof window === 'undefined' || !('serviceWorker' in navigator)) return;
@@ -20,48 +28,39 @@ export default function AdminPwaRegister() {
   }, []);
 
   useEffect(() => {
-    if (!session?.user?.isAdmin || typeof window === 'undefined' || !('serviceWorker' in navigator)) {
-      return undefined;
-    }
-
-    let cancelled = false;
-
-    if (process.env.NODE_ENV === 'production') {
-      void navigator.serviceWorker.register('/sw.js').catch(() => undefined);
-    }
-
-    async function pollOrders() {
-      try {
-        const response = await fetch('/api/admin/stats', { cache: 'no-store' });
-        if (!response.ok || cancelled) return;
-        const data = await response.json();
-        const orderCount = Number(data.totalOrders ?? 0);
-        if (lastOrderCountRef.current !== null && orderCount > lastOrderCountRef.current) {
-          if ('Notification' in window && Notification.permission === 'granted') {
-            new Notification('New order received', {
-              body: 'Open Orders in your studio dashboard to review it.',
-              tag: 'artist-site-order',
-            });
-          }
-        }
-        lastOrderCountRef.current = orderCount;
-      } catch {
-        // Ignore polling failures.
-      }
+    if (!isAdmin || typeof window === 'undefined') {
+      return;
     }
 
     if ('Notification' in window && Notification.permission === 'default') {
       void Notification.requestPermission();
     }
+  }, [isAdmin]);
 
-    void pollOrders();
-    const interval = window.setInterval(pollOrders, 60_000);
+  // Share the exact SWR cache key with AdminDashboard so /api/admin/stats is never duplicated on mount.
+  const { data: stats } = useSWR<{ totalOrders?: number }>(
+    isAdmin ? '/api/admin/stats' : null,
+    statsFetcher,
+    {
+      refreshInterval: 60_000,
+      dedupingInterval: 30_000,
+      revalidateOnFocus: false,
+    },
+  );
 
-    return () => {
-      cancelled = true;
-      window.clearInterval(interval);
-    };
-  }, [session?.user?.isAdmin]);
+  useEffect(() => {
+    if (!isAdmin || !stats || typeof stats.totalOrders !== 'number') return;
+    const orderCount = stats.totalOrders;
+    if (lastOrderCountRef.current !== null && orderCount > lastOrderCountRef.current) {
+      if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+        new Notification('New order received', {
+          body: 'Open Orders in your studio dashboard to review it.',
+          tag: 'artist-site-order',
+        });
+      }
+    }
+    lastOrderCountRef.current = orderCount;
+  }, [isAdmin, stats]);
 
   return null;
 }

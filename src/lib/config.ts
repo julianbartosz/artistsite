@@ -1,5 +1,11 @@
 import 'server-only';
-import { createCipheriv, createDecipheriv, randomBytes } from 'crypto';import { db } from '@/lib/db';
+import { cache } from 'react';
+import { createCipheriv, createDecipheriv, randomBytes } from 'crypto';
+import { db } from '@/lib/db';
+
+const requestCache = typeof cache === 'function'
+  ? cache
+  : (<T extends (...args: never[]) => unknown>(fn: T) => fn);
 
 const CACHE_TTL_MS = 30_000;
 const ENCRYPTION_KEY_NAME = 'SETTINGS_ENCRYPTION_KEY';
@@ -141,15 +147,73 @@ export async function getConfigBool(key: string): Promise<boolean> {
   return ['1', 'true', 'yes', 'on'].includes((value || '').toLowerCase());
 }
 
-export async function getSiteUrl(): Promise<string> {
-  return await getConfig('NEXT_PUBLIC_SITE_URL')
-    || await getConfig('NEXT_PUBLIC_BASE_URL')
+export const getSiteUrl = requestCache(async (): Promise<string> => {
+  const values = await getConfigMany(['NEXT_PUBLIC_SITE_URL', 'NEXT_PUBLIC_BASE_URL']);
+  return values.NEXT_PUBLIC_SITE_URL
+    || values.NEXT_PUBLIC_BASE_URL
     || process.env.NEXTAUTH_URL
     || '';
-}
+});
+
 export async function getConfigMany(keys: string[]): Promise<Record<string, string | undefined>> {
-  const entries = await Promise.all(keys.map(async (key) => [normalizeKey(key), await getConfig(key)] as const));
-  return Object.fromEntries(entries);
+  const now = Date.now();
+  const normalizedKeys = Array.from(new Set(keys.map(normalizeKey)));
+  const result: Record<string, string | undefined> = {};
+  const missingKeys: string[] = [];
+
+  for (const key of normalizedKeys) {
+    const cached = settingCache.get(key);
+    if (cached && cached.expiresAt > now) {
+      result[key] = cached.value;
+    } else {
+      missingKeys.push(key);
+    }
+  }
+
+  if (missingKeys.length === 0) return result;
+
+  const client = settingClient();
+  if (missingKeys.length > 1 && typeof client?.findMany === 'function') {
+    try {
+      const rows = (await client.findMany({
+        where: { key: { in: missingKeys } },
+      })) as SiteSettingRecord[];
+      const rowByKey = new Map(rows.map((row) => [normalizeKey(row.key), row]));
+
+      for (const key of missingKeys) {
+        const setting = rowByKey.get(key);
+        if (setting) {
+          try {
+            const value = (setting.encrypted ? decryptValue(setting.value) : setting.value) || undefined;
+            cacheSetting(key, value);
+            result[key] = value;
+            continue;
+          } catch (error) {
+            if (process.env.NODE_ENV === 'development') {
+              console.warn(`Falling back to environment for ${key}:`, error);
+            }
+          }
+        }
+        const fallback = readEnvFallback(key);
+        cacheSetting(key, fallback);
+        result[key] = fallback;
+      }
+
+      return result;
+    } catch (error) {
+      if (process.env.NODE_ENV === 'development') {
+        console.warn('Batched config lookup failed, falling back per key:', error);
+      }
+    }
+  }
+
+  const fetched = await Promise.all(
+    missingKeys.map(async (key) => [key, await getConfig(key)] as const),
+  );
+  for (const [key, value] of fetched) {
+    result[key] = value;
+  }
+  return result;
 }
 
 export async function setConfig(key: string, value: string, options: { encrypt?: boolean } = {}): Promise<void> {

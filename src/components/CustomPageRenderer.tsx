@@ -25,7 +25,9 @@ import { ShopProductCard } from '@/components/ProductCard';
 import { NewsletterSignup } from '@/components/NewsletterSignup';
 import { QuickContactForm } from '@/components/Footer';
 import { AnnouncementBar, SectionEdgeDivider } from '@/components/BrandChrome';
+import { VariantImg } from '@/components/OptimizedImage';
 import CmsEditAnchor from '@/components/admin/CmsEditAnchor';
+import type { PublicInventoryStatus } from '@/lib/inventory';
 
 type CustomPageRendererProps = {
   page: CustomPageContent;
@@ -33,6 +35,7 @@ type CustomPageRendererProps = {
   products?: Product[];
   artworks?: ArtworkPiece[];
   shopLayout?: Partial<ShopPageContent['layout']>;
+  inventoryByProductId?: Record<string, PublicInventoryStatus>;
 };
 
 const WIDTH_CLASS: Record<CustomBlockWidth, string> = {
@@ -229,6 +232,10 @@ export function renderCustomPageBlock(
   products: Product[],
   artworks: ArtworkPiece[],
   shopLayout?: Partial<ShopPageContent['layout']>,
+  options?: {
+    inventoryByProductId?: Record<string, PublicInventoryStatus>;
+    isPriorityHero?: boolean;
+  },
 ) {
   const surface = resolveSurface(
     block.surface,
@@ -261,9 +268,11 @@ export function renderCustomPageBlock(
         >
           {hasImage && (
             <>
-              <img
+              <VariantImg
                 src={block.image}
                 alt={block.imageAlt || block.heading || 'Page banner'}
+                variantSize="lg"
+                priority={options?.isPriorityHero}
                 className="absolute inset-0 h-full w-full object-cover"
               />
               <div className="absolute inset-0 bg-gradient-to-b from-black/50 via-black/45 to-black/60" aria-hidden="true" />
@@ -311,9 +320,11 @@ export function renderCustomPageBlock(
               {hasImage && (
                 <div className={`lg:col-span-6 ${mediaFirst ? 'lg:order-1' : 'lg:order-2'}`}>
                   <div className="brand-photo overflow-hidden bg-surface-muted shadow-sm" {...heroPhotoAttrs}>
-                    <img
+                    <VariantImg
                       src={block.image}
                       alt={block.imageAlt || block.heading || 'Hero image'}
+                      variantSize="lg"
+                      priority={options?.isPriorityHero}
                       className="w-full h-full object-cover max-h-[34rem]"
                     />
                   </div>
@@ -353,9 +364,11 @@ export function renderCustomPageBlock(
         <div className={`${containerClass} ${isTall ? 'py-16 sm:py-24' : 'py-10 sm:py-14'} space-y-8`}>
           {hasImage && (
             <div className="brand-photo overflow-hidden bg-surface-muted shadow-sm" {...heroPhotoAttrs}>
-              <img
+              <VariantImg
                 src={block.image}
                 alt={block.imageAlt || block.heading || 'Hero banner'}
+                variantSize="lg"
+                priority={options?.isPriorityHero}
                 className="w-full max-h-[30rem] object-cover"
               />
             </div>
@@ -427,9 +440,10 @@ export function renderCustomPageBlock(
             {hasImage && (
               <div className={`lg:col-span-6 ${mediaFirst ? 'lg:order-1' : 'lg:order-2'}`}>
                 <div className={`brand-photo overflow-hidden bg-surface-muted shadow-sm ${aspectClass}`} {...splitPhotoAttrs}>
-                  <img
+                  <VariantImg
                     src={block.image}
                     alt={block.imageAlt || block.heading || 'Feature image'}
+                    variantSize="md"
                     className={`w-full ${aspectClass ? 'h-full object-cover' : 'h-auto object-cover'}`}
                   />
                 </div>
@@ -506,11 +520,11 @@ export function renderCustomPageBlock(
                 return (
                   <figure key={`${image.url}-${index}`} className="break-inside-avoid">
                     <div className={`brand-photo overflow-hidden bg-surface-muted shadow-sm ${itemAspectClass}`} {...photoAttrs}>
-                      <img
+                      <VariantImg
                         src={image.url}
                         alt={image.alt || image.caption || `Gallery photo ${index + 1}`}
+                        variantSize="md"
                         className={`w-full block ${itemAspectClass ? 'h-full object-cover' : 'h-auto'}`}
-                        loading="lazy"
                       />
                     </div>
                     {image.caption.trim() && (
@@ -536,11 +550,11 @@ export function renderCustomPageBlock(
                     className="snap-start shrink-0 w-72 sm:w-80"
                   >
                     <div className={`brand-photo overflow-hidden bg-surface-muted shadow-sm ${itemAspectClass}`} {...photoAttrs}>
-                      <img
+                      <VariantImg
                         src={image.url}
                         alt={image.alt || image.caption || `Gallery photo ${index + 1}`}
+                        variantSize="md"
                         className="h-full w-full object-cover"
-                        loading="lazy"
                       />
                     </div>
                     {image.caption.trim() && (
@@ -563,11 +577,11 @@ export function renderCustomPageBlock(
                 return (
                   <figure key={`${image.url}-${index}`}>
                     <div className={`brand-photo overflow-hidden bg-surface-muted shadow-sm ${itemAspectClass}`} {...photoAttrs}>
-                      <img
+                      <VariantImg
                         src={image.url}
                         alt={image.alt || image.caption || `Gallery photo ${index + 1}`}
+                        variantSize="md"
                         className={`w-full ${itemAspectClass ? 'h-full object-cover' : 'h-auto'}`}
-                        loading="lazy"
                       />
                     </div>
                     {image.caption.trim() && (
@@ -631,11 +645,11 @@ export function renderCustomPageBlock(
                 >
                   {item.image.trim() && (
                     <div className="brand-photo mb-4 w-full overflow-hidden bg-surface-muted aspect-[4/3]" {...itemPhotoAttrs}>
-                      <img
+                      <VariantImg
                         src={item.image}
                         alt={item.imageAlt || item.title || 'Column image'}
+                        variantSize="md"
                         className="h-full w-full object-cover"
-                        loading="lazy"
                       />
                     </div>
                   )}
@@ -831,7 +845,12 @@ export function renderCustomPageBlock(
           ) : (
             <div className={`grid ${gridColsClass(block.columns)} gap-6`}>
               {matched.map((product) => (
-                <ShopProductCard key={product.id} product={product} layout={shopLayout} />
+                <ShopProductCard
+                  key={product.id}
+                  product={product}
+                  layout={shopLayout}
+                  inventory={options?.inventoryByProductId?.[product.id]}
+                />
               ))}
             </div>
           )}
@@ -881,11 +900,11 @@ export function renderCustomPageBlock(
                   className="group surface-card overflow-hidden flex flex-col transition-transform duration-200 hover:-translate-y-0.5"
                 >
                   <div className="aspect-[4/3] overflow-hidden bg-surface-muted">
-                    <img
+                    <VariantImg
                       src={artwork.images.thumbnail || artwork.images.main}
                       alt={artwork.title}
+                      variantSize="md"
                       className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-                      loading="lazy"
                     />
                   </div>
                   <div className="p-4">
@@ -954,6 +973,7 @@ export default function CustomPageRenderer({
   products = [],
   artworks = [],
   shopLayout,
+  inventoryByProductId,
 }: CustomPageRendererProps) {
   const pageWrapperStyle = buildSurfaceStyleVars(page.canvasColor, { includePageSurface: true }) as React.CSSProperties | undefined;
 
@@ -994,7 +1014,12 @@ export default function CustomPageRenderer({
             This page has no blocks yet. Add sections in Studio to start designing it.
           </div>
         ) : (
-          page.blocks.map((block) => renderCustomPageBlock(block, theme, products, artworks, shopLayout))
+          page.blocks.map((block, index) =>
+            renderCustomPageBlock(block, theme, products, artworks, shopLayout, {
+              inventoryByProductId,
+              isPriorityHero: index === 0 && !page.showHeader,
+            }),
+          )
         )}
       </div>
     </div>

@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getAllProducts } from '@/lib/commerce-server';
+import { InventoryService, type PublicInventoryStatus } from '@/lib/inventory';
 import { getAllArtworks } from '@/lib/portfolio';
 import { getCustomPageBySlug, getSiteContent } from '@/lib/site-content';
 import { isReservedCustomPageSlug } from '@/lib/site-content-shared';
@@ -65,6 +66,11 @@ export default async function CustomSitePage({ params, searchParams }: PageProps
     needsPortfolio ? getAllArtworks() : Promise.resolve([]),
   ]);
 
+  const inventoryByProductId: Record<string, PublicInventoryStatus> | undefined =
+    needsShop && products.length > 0
+      ? await InventoryService.getBulkPublicInventoryStatus(products.map((product) => product.id))
+      : undefined;
+
   return (
     <CustomPageRenderer
       page={page}
@@ -72,6 +78,7 @@ export default async function CustomSitePage({ params, searchParams }: PageProps
       products={products}
       artworks={artworks}
       shopLayout={shop?.layout}
+      inventoryByProductId={inventoryByProductId}
     />
   );
 }

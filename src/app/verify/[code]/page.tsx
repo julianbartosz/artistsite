@@ -6,6 +6,7 @@ import { Award, ShieldCheck } from 'lucide-react';
 import { getCertificateByCode } from '@/lib/certificates';
 import { getEmailBrand } from '@/lib/email';
 import { LICENSE_DEFINITIONS } from '@/lib/jobs-shared';
+import { VariantImg } from '@/components/OptimizedImage';
 import CertificatePrintButton from './CertificatePrintButton';
 
 export const dynamic = 'force-dynamic';
@@ -128,10 +129,10 @@ export default async function VerifyCertificatePage({
 
             {cert.artworkImage && (
               <div className="flex justify-center sm:justify-end">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
+                <VariantImg
                   src={cert.artworkImage}
                   alt={cert.artworkTitle}
+                  variantSize="thumb"
                   className="h-36 w-36 rounded-lg border border-stone-200 object-cover"
                 />
               </div>

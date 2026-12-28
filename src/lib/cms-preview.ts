@@ -1,10 +1,15 @@
 import 'server-only';
 
+import { cache } from 'react';
 import { cookies } from 'next/headers';
 import { getConfig, setConfig } from '@/lib/config';
+
+const requestCache = typeof cache === 'function'
+  ? cache
+  : (<T extends (...args: never[]) => unknown>(fn: T) => fn);
 import { sanitizeRichHtml } from '@/lib/content-sanitize';
+import { PAGE_SCHEMAS } from '@/lib/site-content-schemas';
 import {
-  PAGE_SCHEMAS,
   SITE_CONTENT_DEFAULTS,
   type BioPageContent,
   type ContactPageContent,
@@ -123,7 +128,7 @@ export function sanitizeSiteContentHtmlFields<T extends SiteContentPage>(page: T
   return parsed;
 }
 
-export async function isCmsPreviewActive(): Promise<boolean> {
+export const isCmsPreviewActive = requestCache(async (): Promise<boolean> => {
   const cookieStore = await cookies();
   if (cookieStore.get(CMS_PREVIEW_COOKIE)?.value !== '1') return false;
   const [{ getServerSession }, { authOptions }] = await Promise.all([
@@ -132,9 +137,9 @@ export async function isCmsPreviewActive(): Promise<boolean> {
   ]);
   const session = await getServerSession(authOptions);
   return Boolean(session?.user?.isAdmin);
-}
+});
 
-export async function getCmsPreviewSnapshot(): Promise<Partial<SiteContentByPage> | null> {
+export const getCmsPreviewSnapshot = requestCache(async (): Promise<Partial<SiteContentByPage> | null> => {
   if (!(await isCmsPreviewActive())) return null;
 
   const raw = await getConfig(CMS_PREVIEW_CONFIG_KEY);
@@ -146,7 +151,7 @@ export async function getCmsPreviewSnapshot(): Promise<Partial<SiteContentByPage
   } catch {
     return null;
   }
-}
+});
 
 export function mergePreviewPageContent<T extends SiteContentPage>(
   page: T,

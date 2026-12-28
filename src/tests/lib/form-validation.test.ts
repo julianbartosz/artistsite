@@ -35,9 +35,9 @@ import {
   canonicalCategoryStem,
   findSimilarCategoryMatch,
   homeHeroImagePositionClass,
-  portfolioPageSchema,
   SITE_CONTENT_DEFAULTS,
 } from '@/lib/site-content-shared';
+import { portfolioPageSchema } from '@/lib/site-content-schemas';
 import React from 'react';
 import { markdownToHtml } from '@/lib/markdown-to-html';
 import { htmlHasVisibleText } from '@/lib/content-sanitize';

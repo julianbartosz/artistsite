@@ -1,7 +1,9 @@
 'use client';
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import useSWR from 'swr';
 import { Building2, Calendar, CheckCircle2, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { VariantImg } from '@/components/OptimizedImage';
 import { formatPrice } from '@/lib/commerce';
 import type { ConsignmentRecord, ConsignmentStatus } from '@/lib/jobs-shared';
 
@@ -13,10 +15,32 @@ type CatalogOption = {
   availability: string;
 };
 
+const consignmentSwrFetcher = async (url: string) => {
+  const res = await fetch(url);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'Failed to load consignment log');
+  return data as { placements?: ConsignmentRecord[]; products?: CatalogOption[] };
+};
+
 export default function AdminConsignment() {
-  const [placements, setPlacements] = useState<ConsignmentRecord[]>([]);
-  const [products, setProducts] = useState<CatalogOption[]>([]);
-  const [loading, setLoading] = useState(true);
+  const {
+    data: consignmentData,
+    error: consignmentError,
+    isLoading: consignmentSwrLoading,
+    mutate: mutateConsignment,
+  } = useSWR('/api/admin/consignment', consignmentSwrFetcher, {
+    revalidateOnFocus: false,
+    dedupingInterval: 10_000,
+  });
+  const placements = useMemo<ConsignmentRecord[]>(
+    () => (Array.isArray(consignmentData?.placements) ? consignmentData.placements : []),
+    [consignmentData],
+  );
+  const products = useMemo<CatalogOption[]>(
+    () => (Array.isArray(consignmentData?.products) ? consignmentData.products : []),
+    [consignmentData],
+  );
+  const loading = consignmentSwrLoading && !consignmentData;
   const [filter, setFilter] = useState<'all' | ConsignmentStatus>('out');
   const [showForm, setShowForm] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -33,27 +57,25 @@ export default function AdminConsignment() {
   const [returnDueAt, setReturnDueAt] = useState('');
   const [notes, setNotes] = useState('');
 
+  useEffect(() => {
+    if (consignmentError) {
+      setFeedback({
+        kind: 'error',
+        text: consignmentError instanceof Error ? consignmentError.message : 'Failed to load consignment log',
+      });
+    }
+  }, [consignmentError]);
+
   const loadData = useCallback(async () => {
-    setLoading(true);
     try {
-      const res = await fetch('/api/admin/consignment', { cache: 'no-store' });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Failed to load consignment log');
-      setPlacements(Array.isArray(data.placements) ? data.placements : []);
-      setProducts(Array.isArray(data.products) ? data.products : []);
+      await mutateConsignment();
     } catch (err) {
       setFeedback({
         kind: 'error',
         text: err instanceof Error ? err.message : 'Failed to load consignment log',
       });
-    } finally {
-      setLoading(false);
     }
-  }, []);
-
-  useEffect(() => {
-    void loadData();
-  }, [loadData]);
+  }, [mutateConsignment]);
 
   const activeOut = useMemo(() => placements.filter((p) => p.status === 'out'), [placements]);
   const summary = useMemo(() => {
@@ -429,10 +451,10 @@ export default function AdminConsignment() {
               >
                 <div className="flex items-start gap-3.5 min-w-0">
                   {p.productImage ? (
-                    /* eslint-disable-next-line @next/next/no-img-element */
-                    <img
+                    <VariantImg
                       src={p.productImage}
                       alt={p.productTitle}
+                      variantSize="thumb"
                       className="h-14 w-14 shrink-0 rounded-lg border border-gray-200 object-cover"
                     />
                   ) : (

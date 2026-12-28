@@ -1,10 +1,12 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useCallback, useEffect, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { cmsEditHref, resolveCmsEditTarget } from '@/lib/cms-edit-map';
-import SiteFeedbackModal from '@/components/SiteFeedbackModal';
+
+const SiteFeedbackModal = dynamic(() => import('@/components/SiteFeedbackModal'), { ssr: false });
 
 const CMS_EDIT_MODE_KEY = 'artistsite.cmsEditMode';
 const CMS_EDIT_MODE_EVENT = 'artistsite:cms-edit-mode';
@@ -116,7 +118,9 @@ export default function CmsEditAnchor({ targetKey, fixed = false }: CmsEditAncho
             {enabled ? 'Done editing' : 'Edit site'}
           </button>
         </div>
-        <SiteFeedbackModal open={feedbackOpen} onClose={() => setFeedbackOpen(false)} mode="artist" />
+        {feedbackOpen && (
+          <SiteFeedbackModal open={feedbackOpen} onClose={() => setFeedbackOpen(false)} mode="artist" />
+        )}
       </>
     );
   }

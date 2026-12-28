@@ -1,10 +1,11 @@
 'use client';
 
-import React, { FormEvent, useCallback, useEffect, useState } from 'react';
+import React, { FormEvent, useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
+import useSWR from 'swr';
 import OrderStatusStepper from '@/components/admin/OrderStatusStepper';
-import { adminSettingFieldHref } from '@/components/AdminSettings';
+import { adminSettingFieldHref } from '@/lib/cms-edit-map';
 import { formatCartItemVariant, formatPrice, type CartItemVariant } from '@/lib/commerce';
 import { orderStatusLabel, type OrderStatus } from '@/lib/order-status-shared';
 import type { ShippingAddress } from '@/lib/shipping-address';
@@ -318,13 +319,17 @@ function buildPackingSlipHtml(order: AdminOrder, context: ShippingFulfillmentCon
 </html>`;
 }
 
+const ordersSwrFetcher = async (url: string) => {
+  const response = await fetch(url);
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || 'Failed to load orders');
+  return data as { orders?: AdminOrder[]; shippingContext?: ShippingFulfillmentContext | null };
+};
+
 export default function AdminOrders({ hideIntro = false }: { hideIntro?: boolean } = {}) {
   const { data: session } = useSession();
-  const [orders, setOrders] = useState<AdminOrder[]>([]);
-  const [shippingContext, setShippingContext] = useState<ShippingFulfillmentContext | null>(null);
   const [statusFilter, setStatusFilter] = useState('');
   const [search, setSearch] = useState('');
-  const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<Record<string, OrderDraft>>({});
   const [detectedCarrierHint, setDetectedCarrierHint] = useState<Record<string, string>>({});
@@ -341,55 +346,72 @@ export default function AdminOrders({ hideIntro = false }: { hideIntro?: boolean
   const [messageStatus, setMessageStatus] = useState<string | null>(null);
   const [expandedOrders, setExpandedOrders] = useState<Record<string, boolean>>({});
 
-  const loadOrders = useCallback(async (nextSearch = search, nextStatus = statusFilter) => {
-    setLoading(true);
-    try {
-      const params = new URLSearchParams({ scope: 'all' });
-      if (nextStatus) params.set('status', nextStatus);
-      if (nextSearch.trim()) params.set('search', nextSearch.trim());
-      const response = await fetch(`/api/orders?${params.toString()}`);
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Failed to load orders');
-      const loadedOrders: AdminOrder[] = data.orders || [];
-      const nextContext: ShippingFulfillmentContext | null = data.shippingContext || null;
-      setOrders(loadedOrders);
-      setShippingContext(nextContext);
-      setExpandedOrders((current) => {
-        if (loadedOrders.length === 0) return {};
-        const stillVisible = loadedOrders.some((entry) => current[entry.id]);
-        if (stillVisible) return current;
-        const firstActive = loadedOrders.find(
-          (entry) => !['delivered', 'cancelled', 'refunded'].includes(entry.status),
-        ) ?? loadedOrders[0];
-        return { [firstActive.id]: true };
-      });
-      setDrafts(Object.fromEntries(loadedOrders.map((order) => [order.id, {
-        status: order.status,
-        shippingCarrier: order.shippingCarrier || '',
-        trackingNumber: order.trackingNumber || '',
-        estimatedDelivery: order.estimatedDelivery?.slice(0, 10) || '',
-      }])));
-      setParcelDrafts((current) => {
-        const next: Record<string, ParcelDraft> = { ...current };
-        for (const order of loadedOrders) {
-          if (!next[order.id]) {
-            next[order.id] = parcelToDraft(inferOrderParcel(order.items, nextContext?.defaultParcel));
-          }
-        }
-        return next;
-      });
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : 'Failed to load orders');
-    } finally {
-      setLoading(false);
-    }
-  }, [search, statusFilter]);
+  const ordersKey = useMemo(() => {
+    if (!session?.user?.isAdmin) return null;
+    const params = new URLSearchParams({ scope: 'all' });
+    if (statusFilter) params.set('status', statusFilter);
+    if (search.trim()) params.set('search', search.trim());
+    return `/api/orders?${params.toString()}`;
+  }, [session?.user?.isAdmin, statusFilter, search]);
+
+  const {
+    data: ordersData,
+    error: ordersError,
+    isLoading: ordersSwrLoading,
+    mutate: mutateOrders,
+  } = useSWR(ordersKey, ordersSwrFetcher, {
+    revalidateOnFocus: false,
+    dedupingInterval: 10_000,
+    keepPreviousData: true,
+  });
+
+  const orders = useMemo<AdminOrder[]>(() => ordersData?.orders || [], [ordersData]);
+  const shippingContext: ShippingFulfillmentContext | null = ordersData?.shippingContext || null;
+  const loading = ordersSwrLoading && !ordersData;
 
   useEffect(() => {
-    if (session?.user?.isAdmin) {
-      void loadOrders(search, statusFilter);
+    if (ordersError) {
+      setMessage(ordersError instanceof Error ? ordersError.message : 'Failed to load orders');
     }
-  }, [loadOrders, search, session?.user?.isAdmin, statusFilter]);
+  }, [ordersError]);
+
+  useEffect(() => {
+    if (!ordersData) return;
+    setExpandedOrders((current) => {
+      if (orders.length === 0) return {};
+      const stillVisible = orders.some((entry) => current[entry.id]);
+      if (stillVisible) return current;
+      const firstActive = orders.find(
+        (entry) => !['delivered', 'cancelled', 'refunded'].includes(entry.status),
+      ) ?? orders[0];
+      return { [firstActive.id]: true };
+    });
+    setDrafts(Object.fromEntries(orders.map((order) => [order.id, {
+      status: order.status,
+      shippingCarrier: order.shippingCarrier || '',
+      trackingNumber: order.trackingNumber || '',
+      estimatedDelivery: order.estimatedDelivery?.slice(0, 10) || '',
+    }])));
+    setParcelDrafts((current) => {
+      const next: Record<string, ParcelDraft> = { ...current };
+      for (const order of orders) {
+        if (!next[order.id]) {
+          next[order.id] = parcelToDraft(inferOrderParcel(order.items, shippingContext?.defaultParcel));
+        }
+      }
+      return next;
+    });
+  }, [ordersData, orders, shippingContext]);
+
+  const loadOrders = useCallback(async (nextSearch = search, nextStatus = statusFilter) => {
+    if (nextSearch !== search) setSearch(nextSearch);
+    if (nextStatus !== statusFilter) setStatusFilter(nextStatus);
+    try {
+      await mutateOrders();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Failed to load orders');
+    }
+  }, [mutateOrders, search, statusFilter]);
 
   async function handleSearch(event: FormEvent) {
     event.preventDefault();

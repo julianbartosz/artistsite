@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import useSWR from 'swr';
-import QRCode from 'qrcode';
+import { VariantImg } from '@/components/OptimizedImage';
 import {
   Check,
   Copy,
@@ -529,6 +529,7 @@ export default function AdminMarkets({ onSelectTab }: { onSelectTab?: (tab: stri
           promoCode: activeEvent?.promoCode ?? undefined,
         },
       );
+      const QRCode = (await import('qrcode')).default;
       const dataUrl = await QRCode.toDataURL(url, {
         errorCorrectionLevel: 'M',
         margin: 3,
@@ -855,6 +856,7 @@ export default function AdminMarkets({ onSelectTab }: { onSelectTab?: (tab: stri
 
     async function generateQrs() {
       try {
+        const QRCode = (await import('qrcode')).default;
         if (sheetConfig.showQr) {
           const masterSvg = await QRCode.toString(sheetMasterQrUrl, {
             type: 'svg',
@@ -1314,10 +1316,10 @@ export default function AdminMarkets({ onSelectTab }: { onSelectTab?: (tab: stri
                     >
                       <div className="relative aspect-square w-full bg-gray-100 overflow-hidden">
                         {product.imageUrl ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
+                          <VariantImg
                             src={product.imageUrl}
                             alt={product.title}
+                            variantSize="thumb"
                             className="h-full w-full object-cover transition-transform group-hover:scale-[1.02]"
                           />
                         ) : (

@@ -4,6 +4,7 @@ import React from "react";
 import { getAllPosts } from "@/lib/markdown";
 import { getAllArtworks, resolveFeaturedArtworks } from "@/lib/portfolio";
 import { getAllProducts } from "@/lib/commerce-server";
+import { InventoryService, type PublicInventoryStatus } from "@/lib/inventory";
 import { getSiteContent } from "@/lib/site-content";
 import { getPublicSiteShell } from "@/lib/public-site-shell";
 import { getSiteUrl } from "@/lib/config";
@@ -147,6 +148,7 @@ type HomeSectionContext = {
   allProducts: Product[];
   featuredArtworks: ArtworkPiece[];
   featuredProducts: Product[];
+  inventoryByProductId: Record<string, PublicInventoryStatus>;
   recentPosts: BlogPost[];
   portfolioLayout: PortfolioPageContent['layout'];
   shopLayout: ShopPageContent['layout'];
@@ -174,12 +176,14 @@ function wrapHomeSection(sectionKey: HomeOrderItem, node: React.ReactNode) {
 }
 
 function renderHomeSection(key: HomeOrderItem, ctx: HomeSectionContext) {
-  const { home, theme, allArtworks, allProducts, featuredArtworks, featuredProducts, recentPosts, portfolioLayout, shopLayout } = ctx;
+  const { home, theme, allArtworks, allProducts, featuredArtworks, featuredProducts, inventoryByProductId, recentPosts, portfolioLayout, shopLayout } = ctx;
   const blockId = homeBlockIdFromOrderKey(key);
   if (blockId) {
     const block = (home.blocks ?? []).find((entry) => entry.id === blockId);
     if (!block) return null;
-    return renderCustomPageBlock(block, theme, allProducts, allArtworks, shopLayout);
+    return renderCustomPageBlock(block, theme, allProducts, allArtworks, shopLayout, {
+      inventoryByProductId,
+    });
   }
 
   const resolvedFeaturedFit = home.featured.imageFit && home.featured.imageFit !== 'inherit'
@@ -236,6 +240,7 @@ function renderHomeSection(key: HomeOrderItem, ctx: HomeSectionContext) {
                     product={product}
                     priority={index < 3}
                     layout={featuredShopLayout}
+                    inventory={inventoryByProductId[product.id]}
                   />
                 ))}
               </div>
@@ -487,14 +492,23 @@ export default async function Home() {
   ]);
   const hasShopBlock = (home.blocks ?? []).some((block) => block.type === 'embed' && block.module === 'shop-grid');
   const hasPortfolioBlock = (home.blocks ?? []).some((block) => block.type === 'embed' && block.module === 'portfolio-grid');
+  const needsAutoStrip = home.hero.surface === 'photo-strip'
+    && !(home.hero.stripImages ?? []).some((src) => src.trim().length > 0);
+  const needsFeaturedArtworks = (home.featured.showSection && home.featured.source !== 'shop') || needsAutoStrip;
+  const needsProducts = (home.featured.showSection && home.featured.source === 'shop') || needsAutoStrip || hasShopBlock;
+  const needsShopInventory = (home.featured.showSection && home.featured.source === 'shop') || hasShopBlock;
+
   const [recentPosts, featuredArtworks, allProducts, allArtworks] = await Promise.all([
-    getAllPosts().then((posts) => posts.slice(0, 3)),
-    resolveFeaturedArtworks(home.featured),
-    home.featured.source === 'shop' || home.hero.surface === 'photo-strip' || hasShopBlock
-      ? getAllProducts()
-      : Promise.resolve([] as Product[]),
+    home.blog.showSection ? getAllPosts().then((posts) => posts.slice(0, 3)) : Promise.resolve([] as BlogPost[]),
+    needsFeaturedArtworks ? resolveFeaturedArtworks(home.featured) : Promise.resolve([] as ArtworkPiece[]),
+    needsProducts ? getAllProducts() : Promise.resolve([] as Product[]),
     hasPortfolioBlock ? getAllArtworks() : Promise.resolve([] as ArtworkPiece[]),
   ]);
+
+  const inventoryByProductId: Record<string, PublicInventoryStatus> =
+    needsShopInventory && allProducts.length > 0
+      ? await InventoryService.getBulkPublicInventoryStatus(allProducts.map((product) => product.id))
+      : {};
 
   const featuredProducts = (() => {
     if (allProducts.length === 0) return [];
@@ -601,6 +615,7 @@ export default async function Home() {
     allProducts,
     featuredArtworks,
     featuredProducts,
+    inventoryByProductId,
     recentPosts,
     portfolioLayout: portfolio.layout,
     shopLayout: shop.layout,

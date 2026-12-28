@@ -131,6 +131,32 @@ describe('Header Component', () => {
     }
   });
 
+  it.each([
+    {
+      label: 'managed raster upload resolves to WebP thumb variant',
+      logoImage: '/uploads/images/brand-mark.png',
+      expectedSrc: '/uploads/images/brand-mark-thumb.webp',
+    },
+    {
+      label: 'managed SVG upload preserves vector file',
+      logoImage: '/uploads/images/brand-mark.svg',
+      expectedSrc: '/uploads/images/brand-mark.svg',
+    },
+  ])('optimizes brand logo src ($label)', ({ logoImage, expectedSrc }) => {
+    const { container } = render(
+      <Header
+        siteIdentity={{
+          ...DEFAULT_SITE_IDENTITY,
+          logoImage,
+          logoDisplay: 'logo-only',
+        }}
+      />
+    );
+
+    const img = container.querySelector('img');
+    expect(img).toHaveAttribute('src', expectedSrc);
+  });
+
   it('applies custom active nav link color when headerActiveColor is configured', () => {
     mockUsePathname.mockReturnValue('/shop');
     render(

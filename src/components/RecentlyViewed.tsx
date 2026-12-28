@@ -46,22 +46,24 @@ export function RecentlyViewed({
             setRecentlyViewed(filtered.slice(0, maxItems));
           }
         } else {
-          // For guests, use localStorage
+          // For guests, use localStorage and fetch only the requested product IDs
           const stored = localStorage.getItem('recently_viewed');
           if (stored) {
             const viewedIds: ViewedProduct[] = JSON.parse(stored);
-            const response = await fetch('/api/search?limit=1000');
-            const data = await response.json();
-            const productMap = new Map<string, Product>(
-              (data.success ? data.products || [] : []).map((product: Product) => [product.id, product])
-            );
-            const products = viewedIds
+            const targetIds = viewedIds
               .filter(item => item.productId !== currentProductId)
               .slice(0, maxItems)
-              .map(item => productMap.get(item.productId))
-              .filter(Boolean) as Product[];
-            
-            setRecentlyViewed(products);
+              .map(item => item.productId);
+
+            if (targetIds.length > 0) {
+              const response = await fetch(
+                `/api/recently-viewed?ids=${encodeURIComponent(targetIds.join(','))}`,
+              );
+              const data = await response.json();
+              if (data.success && Array.isArray(data.products)) {
+                setRecentlyViewed(data.products);
+              }
+            }
           }
         }
       } catch (error) {

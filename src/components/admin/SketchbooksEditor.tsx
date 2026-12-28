@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import useSWR from 'swr';
 import { BookOpen, Check, ExternalLink, Link2, Plus, Trash2 } from 'lucide-react';
 import {
   DEFAULT_PORTFOLIO_PAGE,
@@ -392,39 +393,42 @@ export default function SketchbooksEditor({ value, onChange }: SketchbooksEditor
  * Reads and persists `portfolio.sketchbooks` directly through `/api/admin/site-content`
  * while preserving all other Portfolio page settings.
  */
+const siteContentSwrFetcher = async (url: string) => {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error('Could not load portfolio sketchbooks');
+  return res.json() as Promise<SiteContentByPage>;
+};
+
 export function AdminSketchbooksPanel() {
-  const [portfolio, setPortfolio] = useState<PortfolioPageContent | null>(null);
-  const [savedJson, setSavedJson] = useState('');
-  const [loading, setLoading] = useState(true);
+  const {
+    data: siteContentData,
+    error: swrError,
+    isLoading: swrLoading,
+    mutate: mutateSiteContent,
+  } = useSWR<SiteContentByPage>('/api/admin/site-content', siteContentSwrFetcher, {
+    revalidateOnFocus: false,
+    dedupingInterval: 10_000,
+  });
+  const initialPortfolio = siteContentData ? (siteContentData.portfolio ?? DEFAULT_PORTFOLIO_PAGE) : null;
+  const [portfolio, setPortfolio] = useState<PortfolioPageContent | null>(initialPortfolio);
+  const [savedJson, setSavedJson] = useState(() => (initialPortfolio ? JSON.stringify(initialPortfolio.sketchbooks) : ''));
+  const hydratedRef = useRef(Boolean(initialPortfolio));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
+  const loading = swrLoading && !portfolio;
+
   useEffect(() => {
-    let active = true;
-    async function load() {
-      setLoading(true);
-      setError(null);
-      try {
-        const res = await fetch('/api/admin/site-content', { cache: 'no-store' });
-        if (!res.ok) throw new Error('Could not load portfolio sketchbooks');
-        const data = (await res.json()) as SiteContentByPage;
-        if (!active) return;
-        const nextPortfolio = data.portfolio ?? DEFAULT_PORTFOLIO_PAGE;
-        setPortfolio(nextPortfolio);
-        setSavedJson(JSON.stringify(nextPortfolio.sketchbooks));
-      } catch (err) {
-        if (!active) return;
-        setError(err instanceof Error ? err.message : 'Could not load portfolio sketchbooks');
-      } finally {
-        if (active) setLoading(false);
-      }
+    if (siteContentData && !hydratedRef.current) {
+      const nextPortfolio = siteContentData.portfolio ?? DEFAULT_PORTFOLIO_PAGE;
+      setPortfolio(nextPortfolio);
+      setSavedJson(JSON.stringify(nextPortfolio.sketchbooks));
+      hydratedRef.current = true;
+    } else if (swrError && !portfolio) {
+      setError(swrError instanceof Error ? swrError.message : 'Could not load portfolio sketchbooks');
     }
-    void load();
-    return () => {
-      active = false;
-    };
-  }, []);
+  }, [siteContentData, swrError, portfolio]);
 
   const currentJson = portfolio ? JSON.stringify(portfolio.sketchbooks) : '';
   const hasChanges = Boolean(portfolio) && currentJson !== savedJson;
@@ -451,6 +455,11 @@ export function AdminSketchbooksPanel() {
       const persisted = payload.pages?.portfolio ?? portfolio;
       setPortfolio(persisted);
       setSavedJson(JSON.stringify(persisted.sketchbooks));
+      if (siteContentData) {
+        void mutateSiteContent({ ...siteContentData, portfolio: persisted }, { revalidate: false });
+      } else {
+        void mutateSiteContent();
+      }
       setNotice('Sketchbooks saved to your live portfolio.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save sketchbooks');

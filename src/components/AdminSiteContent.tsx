@@ -1,8 +1,9 @@
 'use client';
 
-import React, { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
+import React, { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
+import useSWR from 'swr';
 import { Maximize2, Minimize2, Monitor, Palette, Plus, Smartphone, Tablet } from 'lucide-react';
 import { CheckboxField, EditorSection, HtmlField, OptionalColorField, PhotoStyleFields, ReorderButtons, SelectField, TextAreaField, TextField, reorder } from '@/components/admin/EditorFields';
 import { IntegerField } from '@/components/admin/StudioFormFields';
@@ -23,9 +24,9 @@ import type {
   SiteContentPage,
   BioSectionKey,
 } from '@/lib/site-content-shared';
+import { PAGE_SCHEMAS } from '@/lib/site-content-schemas';
 import {
   LEGAL_PAGES,
-  PAGE_SCHEMAS,
   PHOTO_ASPECT_OVERRIDE_OPTIONS,
   PHOTO_FIT_OVERRIDE_OPTIONS,
   SITE_CONTENT_DEFAULTS,
@@ -106,7 +107,22 @@ function artworkImage(images: unknown): string {
   return typeof main === 'string' ? main : '';
 }
 
+const adminJsonFetcher = async (url: string) => {
+  const response = await fetch(url);
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error((data as { error?: string }).error || `Request failed with status ${response.status}`);
+  }
+  return data;
+};
+
+const swrPagesOptions = {
+  revalidateOnFocus: false,
+  dedupingInterval: 10_000,
+} as const;
+
 function samePageContent<P extends SiteContentPage>(left: SiteContentByPage[P], right: SiteContentByPage[P]): boolean {
+  if (left === right) return true;
   return JSON.stringify(left) === JSON.stringify(right);
 }
 
@@ -479,28 +495,86 @@ type AdminSiteContentProps = {
 
 export default function AdminSiteContent({ onOpenStudioTab }: AdminSiteContentProps = {}) {
   const searchParams = useSearchParams();
+  const {
+    data: swrSiteContent,
+    error: swrSiteContentError,
+    isLoading: swrSiteContentLoading,
+    mutate: mutateSiteContent,
+  } = useSWR<Record<string, unknown>>('/api/admin/site-content', adminJsonFetcher, swrPagesOptions);
+  const {
+    data: swrSettings,
+    error: swrSettingsError,
+    isLoading: swrSettingsLoading,
+    mutate: mutateSettings,
+  } = useSWR<{ settings?: Array<{ key: string; value?: string }> }>('/api/admin/settings', adminJsonFetcher, swrPagesOptions);
+  const { data: swrArtworks } = useSWR<{
+    artworks?: Array<{
+      slug: string;
+      title: string;
+      featured: boolean;
+      category?: unknown;
+      images?: unknown;
+    }>;
+  }>('/api/admin/artworks', adminJsonFetcher, swrPagesOptions);
+
   const [activePage, setActivePage] = useState<ActiveEditorTab>('identity');
   const [designTab, setDesignTab] = useState<AppearanceTab>('colors');
   const [previewRoute, setPreviewRoute] = useState<PreviewRouteKey>('home');
-  const [content, setContent] = useState<SiteContentByPage | null>(null);
+  const initialHydrated = useMemo(
+    () => (swrSiteContent ? hydrateSiteContent(swrSiteContent) : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+  const [content, setContent] = useState<SiteContentByPage | null>(initialHydrated);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [previewToken, setPreviewToken] = useState(0);
-  const [artworkOptions, setArtworkOptions] = useState<ArtworkOption[]>([]);
   const [previewOpen, setPreviewOpen] = useState(true);
+  const [previewMounted, setPreviewMounted] = useState(false);
   const [previewViewport, setPreviewViewport] = useState<'mobile' | 'tablet' | 'desktop'>('mobile');
-  const [saved, setSaved] = useState<SiteContentByPage | null>(null);
-  const [legalPages, setLegalPages] = useState<Record<LegalPageKey, string>>(EMPTY_LEGAL_PAGES);
-  const [savedLegalPages, setSavedLegalPages] = useState<Record<LegalPageKey, string>>(EMPTY_LEGAL_PAGES);
-  const [legalLoading, setLegalLoading] = useState(true);
-  const [legalLoadError, setLegalLoadError] = useState<string | null>(null);
+  const [saved, setSaved] = useState<SiteContentByPage | null>(initialHydrated);
+  const initialLegal = useMemo(() => {
+    if (!swrSettings?.settings) return EMPTY_LEGAL_PAGES;
+    const records = Object.fromEntries(swrSettings.settings.map((item) => [item.key, item.value || '']));
+    return Object.fromEntries(
+      LEGAL_PAGES.map((page) => [page.key, records[page.settingKey] || '']),
+    ) as Record<LegalPageKey, string>;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const [legalPages, setLegalPages] = useState<Record<LegalPageKey, string>>(initialLegal);
+  const [savedLegalPages, setSavedLegalPages] = useState<Record<LegalPageKey, string>>(initialLegal);
+  const legalHydratedRef = useRef(Boolean(swrSettings?.settings));
+  const contentHydratedRef = useRef(Boolean(initialHydrated));
   const previewTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const previewIframeRef = useRef<HTMLIFrameElement | null>(null);
   const previewScrollRef = useRef<number>(0);
   const hasPreviewDraftRef = useRef(false);
   const lastSyncedSearchRef = useRef<string | null>(null);
+
+  const loading = swrSiteContentLoading && !content;
+  const legalLoading = swrSettingsLoading && !legalHydratedRef.current;
+  const legalLoadError = swrSettingsError ? 'Could not load legal pages.' : null;
+
+  const artworkOptions = useMemo<ArtworkOption[]>(() => {
+    if (!Array.isArray(swrArtworks?.artworks)) return [];
+    return swrArtworks.artworks.map((artwork) => {
+      const rawCategory = artwork.category;
+      let category: string[] = [];
+      if (Array.isArray(rawCategory)) {
+        category = rawCategory.filter((entry): entry is string => typeof entry === 'string');
+      } else if (typeof rawCategory === 'string' && rawCategory.trim()) {
+        category = rawCategory.split(',').map((part: string) => part.trim()).filter(Boolean);
+      }
+      return {
+        slug: artwork.slug,
+        title: artwork.title,
+        featured: artwork.featured,
+        category,
+        image: artworkImage(artwork.images),
+      };
+    });
+  }, [swrArtworks]);
 
   const selectPageTab = useCallback((page: ActiveEditorTab, section?: string) => {
     setActivePage(page);
@@ -535,7 +609,16 @@ export default function AdminSiteContent({ onOpenStudioTab }: AdminSiteContentPr
   const selectPreviewViewport = useCallback((viewport: 'mobile' | 'tablet' | 'desktop') => {
     setPreviewViewport(viewport);
     setPreviewOpen(true);
+    setPreviewMounted(true);
   }, []);
+
+  // Defer mounting the full-site preview iframe briefly so passing through Site -> Portfolio/Updates
+  // does not spin up and abort an entire homepage load, and the editor paints first.
+  useEffect(() => {
+    if (!previewOpen || previewMounted) return undefined;
+    const timer = window.setTimeout(() => setPreviewMounted(true), 250);
+    return () => window.clearTimeout(timer);
+  }, [previewOpen, previewMounted]);
 
   useEffect(() => {
     if (!isPreviewExpanded) return;
@@ -559,10 +642,16 @@ export default function AdminSiteContent({ onOpenStudioTab }: AdminSiteContentPr
     return () => media.removeEventListener('change', sync);
   }, [previewViewport]);
 
-  const legalDirty = LEGAL_PAGES.some((page) => legalPages[page.key] !== savedLegalPages[page.key]);
-  const dirtyContentPages = content && saved
-    ? SITE_CONTENT_PAGES.filter((page) => !samePageContent(content[page], saved[page]))
-    : [];
+  const legalDirty = useMemo(
+    () => LEGAL_PAGES.some((page) => legalPages[page.key] !== savedLegalPages[page.key]),
+    [legalPages, savedLegalPages],
+  );
+  const dirtyContentPages = useMemo(
+    () => (content && saved
+      ? SITE_CONTENT_PAGES.filter((page) => !samePageContent(content[page], saved[page]))
+      : []),
+    [content, saved],
+  );
   const dirtyPages: SiteContentPage[] = legalDirty && !dirtyContentPages.includes('identity')
     ? ['identity', ...dirtyContentPages]
     : dirtyContentPages;
@@ -612,20 +701,19 @@ export default function AdminSiteContent({ onOpenStudioTab }: AdminSiteContentPr
   }, [capturePreviewScroll]);
 
   async function loadContent() {
-    setLoading(true);
     setLoadError(null);
+    contentHydratedRef.current = false;
     try {
-      const response = await fetch('/api/admin/site-content', { cache: 'no-store' });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || 'Failed to load site content');
-      const hydrated = hydrateSiteContent(data);
-      setContent(hydrated);
-      setSaved(hydrated);
+      const data = await mutateSiteContent();
+      if (data) {
+        const hydrated = hydrateSiteContent(data);
+        setContent(hydrated);
+        setSaved(hydrated);
+        contentHydratedRef.current = true;
+      }
     } catch (error) {
       setContent(null);
       setLoadError(error instanceof Error ? error.message : 'Failed to load site content');
-    } finally {
-      setLoading(false);
     }
   }
 
@@ -676,61 +764,38 @@ export default function AdminSiteContent({ onOpenStudioTab }: AdminSiteContentPr
   }, [searchParams, activePage, loading, content]);
 
   useEffect(() => {
-    void loadContent();
-    fetch('/api/admin/settings', { cache: 'no-store' })
-      .then((response) => response.json())
-      .then((data) => {
-        const records = Object.fromEntries((data.settings || []).map((item: { key: string; value?: string }) => [item.key, item.value || '']));
-        const loaded = Object.fromEntries(
-          LEGAL_PAGES.map((page) => [page.key, records[page.settingKey] || '']),
-        ) as Record<LegalPageKey, string>;
-        setLegalPages(loaded);
-        setSavedLegalPages(loaded);
-      })
-      .catch(() => setLegalLoadError('Could not load legal pages.'))
-      .finally(() => setLegalLoading(false));
-    fetch('/api/admin/artworks', { cache: 'no-store' })
-      .then((response) => response.json())
-      .then((data) => {
-        if (Array.isArray(data.artworks)) {
-          setArtworkOptions(
-            data.artworks.map((artwork: {
-              slug: string;
-              title: string;
-              featured: boolean;
-              category?: unknown;
-              images?: unknown;
-            }) => {
-              const rawCategory = artwork.category;
-              let category: string[] = [];
-              if (Array.isArray(rawCategory)) {
-                category = rawCategory.filter((entry): entry is string => typeof entry === 'string');
-              } else if (typeof rawCategory === 'string' && rawCategory.trim()) {
-                category = rawCategory.split(',').map((part: string) => part.trim()).filter(Boolean);
-              }
-              return {
-                slug: artwork.slug,
-                title: artwork.title,
-                featured: artwork.featured,
-                category,
-                image: artworkImage(artwork.images),
-              };
-            }),
-          );
-        }
-      })
-      .catch(() => undefined);
-  }, []);
+    if (swrSiteContent && !contentHydratedRef.current) {
+      const hydrated = hydrateSiteContent(swrSiteContent);
+      setContent(hydrated);
+      setSaved(hydrated);
+      setLoadError(null);
+      contentHydratedRef.current = true;
+    } else if (swrSiteContentError && !content) {
+      setLoadError(swrSiteContentError instanceof Error ? swrSiteContentError.message : 'Failed to load site content');
+    }
+  }, [swrSiteContent, swrSiteContentError, content]);
+
+  useEffect(() => {
+    if (swrSettings?.settings && !legalHydratedRef.current) {
+      const records = Object.fromEntries(swrSettings.settings.map((item) => [item.key, item.value || '']));
+      const loaded = Object.fromEntries(
+        LEGAL_PAGES.map((page) => [page.key, records[page.settingKey] || '']),
+      ) as Record<LegalPageKey, string>;
+      setLegalPages(loaded);
+      setSavedLegalPages(loaded);
+      legalHydratedRef.current = true;
+    }
+  }, [swrSettings]);
 
   const hasDirtyContent = dirtyContentPages.length > 0;
   useEffect(() => {
     if (!content) return undefined;
     if (previewTimerRef.current) clearTimeout(previewTimerRef.current);
-    if (hasDirtyContent) {
+    if (hasDirtyContent && previewOpen) {
       previewTimerRef.current = setTimeout(() => {
         void pushPreview(content);
-      }, 300);
-    } else if (hasPreviewDraftRef.current) {
+      }, 650);
+    } else if (!hasDirtyContent && hasPreviewDraftRef.current) {
       previewTimerRef.current = setTimeout(() => {
         void clearPreview();
       }, 300);
@@ -738,7 +803,7 @@ export default function AdminSiteContent({ onOpenStudioTab }: AdminSiteContentPr
     return () => {
       if (previewTimerRef.current) clearTimeout(previewTimerRef.current);
     };
-  }, [content, hasDirtyContent, pushPreview, clearPreview]);
+  }, [content, hasDirtyContent, previewOpen, pushPreview, clearPreview]);
 
   useUnsavedChangesGuard(isDirty);
 
@@ -774,6 +839,7 @@ export default function AdminSiteContent({ onOpenStudioTab }: AdminSiteContentPr
         const legalData = await legalResponse.json().catch(() => ({}));
         if (!legalResponse.ok) throw new Error(legalData.error || 'Failed to save legal pages');
         setSavedLegalPages(submittedLegal);
+        void mutateSettings();
       }
       if (dirtyContentPages.length > 0) {
         const nextSaved = { ...saved };
@@ -781,6 +847,7 @@ export default function AdminSiteContent({ onOpenStudioTab }: AdminSiteContentPr
           if (stored[page]) assignPage(nextSaved, page, stored[page] as SiteContentByPage[typeof page]);
         }
         setSaved(nextSaved);
+        void mutateSiteContent(nextSaved as unknown as Record<string, unknown>, { revalidate: false });
         // Keep edits made while the request was in flight; only pages unchanged since submit adopt the stored copy.
         setContent((current) => {
           if (!current) return current;
@@ -2809,7 +2876,13 @@ export default function AdminSiteContent({ onOpenStudioTab }: AdminSiteContentPr
             ) : (
               <button
                 type="button"
-                onClick={() => setPreviewOpen((open) => !open)}
+                onClick={() => {
+                  setPreviewOpen((open) => {
+                    const next = !open;
+                    if (next) setPreviewMounted(true);
+                    return next;
+                  });
+                }}
                 className="inline-flex min-h-8 items-center text-xs font-medium text-gray-700 hover:text-gray-900 px-1.5"
                 aria-expanded={previewOpen}
               >
@@ -2836,29 +2909,38 @@ export default function AdminSiteContent({ onOpenStudioTab }: AdminSiteContentPr
                 : 'bg-white'
             }
           >
-            <iframe
-              key={previewHref}
-              ref={previewIframeRef}
-              title={`Preview ${previewLabel}`}
-              src={`${previewHref}?cmsPreview=1&preview=${previewToken}`}
-              onLoad={() => {
-                const targetY = previewScrollRef.current;
-                if (targetY > 0) {
-                  try {
-                    previewIframeRef.current?.contentWindow?.scrollTo({ top: targetY, behavior: 'instant' as ScrollBehavior });
-                  } catch {
-                    // Ignore cross-origin scroll restore errors.
+            {previewMounted ? (
+              <iframe
+                key={previewHref}
+                ref={previewIframeRef}
+                title={`Preview ${previewLabel}`}
+                src={`${previewHref}?cmsPreview=1&preview=${previewToken}`}
+                onLoad={() => {
+                  const targetY = previewScrollRef.current;
+                  if (targetY > 0) {
+                    try {
+                      previewIframeRef.current?.contentWindow?.scrollTo({ top: targetY, behavior: 'instant' as ScrollBehavior });
+                    } catch {
+                      // Ignore cross-origin scroll restore errors.
+                    }
                   }
+                }}
+                className={
+                  previewViewport === 'tablet'
+                    ? 'w-full max-w-[768px] h-[calc(100vh-14rem)] min-h-[560px] rounded-md border border-gray-200 bg-white shadow-sm'
+                    : previewViewport === 'desktop'
+                      ? 'w-full h-[calc(100vh-14rem)] min-h-[560px] bg-white'
+                      : 'w-full h-[min(70vh,720px)] bg-white'
                 }
-              }}
-              className={
-                previewViewport === 'tablet'
-                  ? 'w-full max-w-[768px] h-[calc(100vh-14rem)] min-h-[560px] rounded-md border border-gray-200 bg-white shadow-sm'
-                  : previewViewport === 'desktop'
-                    ? 'w-full h-[calc(100vh-14rem)] min-h-[560px] bg-white'
-                    : 'w-full h-[min(70vh,720px)] bg-white'
-              }
-            />
+              />
+            ) : (
+              <div
+                className="flex h-[min(70vh,720px)] w-full items-center justify-center bg-gray-50 text-xs text-gray-500"
+                aria-busy="true"
+              >
+                Loading live preview…
+              </div>
+            )}
           </div>
         )}
       </div>

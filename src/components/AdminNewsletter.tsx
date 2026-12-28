@@ -3,7 +3,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { adminSettingFieldHref } from '@/components/AdminSettings';
+import useSWR from 'swr';
+import { adminSettingFieldHref } from '@/lib/cms-edit-map';
 import { isResendSandboxSender } from '@/lib/email-shell';
 import NewsletterSubscribers from '@/components/admin/NewsletterSubscribers';
 import {
@@ -104,8 +105,19 @@ export default function AdminNewsletter({ mode = 'newsletters', onSelectTab }: A
   const selected = searchParams.get('newsletter');
   const selectedAutomation = searchParams.get('automation');
   const viewParam = searchParams.get('view');
-  const [workspace, setWorkspace] = useState<Workspace | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const {
+    data: workspaceData,
+    error: workspaceError,
+    mutate: mutateWorkspace,
+  } = useSWR<Workspace>(
+    '/api/admin/newsletters',
+    (url: string) => newsletterRequest<Workspace>(url),
+    { revalidateOnFocus: false, dedupingInterval: 10_000 },
+  );
+  const workspace = workspaceData ?? null;
+  const loadError = workspaceError
+    ? (workspaceError instanceof Error ? workspaceError.message : 'Could not load email workspace.')
+    : null;
   const [view, setView] = useState<NewsletterView>(() => resolveNewsletterView(viewParam));
   const [editorKey, setEditorKey] = useState(selected ?? '');
   const [runningAutomation, setRunningAutomation] = useState(false);
@@ -114,17 +126,8 @@ export default function AdminNewsletter({ mode = 'newsletters', onSelectTab }: A
   const createdIdRef = useRef<string | null>(null);
 
   const load = useCallback(async () => {
-    try {
-      setWorkspace(await newsletterRequest<Workspace>('/api/admin/newsletters'));
-      setLoadError(null);
-    } catch (error) {
-      setLoadError(error instanceof Error ? error.message : 'Could not load email workspace.');
-    }
-  }, []);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
+    await mutateWorkspace();
+  }, [mutateWorkspace]);
 
   useEffect(() => {
     if (mode === 'newsletters') {
@@ -193,27 +196,36 @@ export default function AdminNewsletter({ mode = 'newsletters', onSelectTab }: A
   }, [navigateParams]);
 
   const handleSaved = useCallback((saved: NewsletterSummary) => {
-    setWorkspace((current) => current && {
-      ...current,
-      newsletters: [saved, ...current.newsletters.filter((entry) => entry.id !== saved.id)],
-    });
+    void mutateWorkspace(
+      (current) => current && {
+        ...current,
+        newsletters: [saved, ...current.newsletters.filter((entry) => entry.id !== saved.id)],
+      },
+      { revalidate: false },
+    );
     if (selected === NEW_PARAM) {
       createdIdRef.current = saved.id;
       open(saved.id);
     }
-  }, [open, selected]);
+  }, [mutateWorkspace, open, selected]);
 
   const handleAutomationSaved = useCallback((saved: AutomationEmailSummary) => {
-    setWorkspace((current) => current && {
-      ...current,
-      automations: current.automations.map((entry) => (entry.id === saved.id ? saved : entry)),
-    });
-  }, []);
+    void mutateWorkspace(
+      (current) => current && {
+        ...current,
+        automations: current.automations.map((entry) => (entry.id === saved.id ? saved : entry)),
+      },
+      { revalidate: false },
+    );
+  }, [mutateWorkspace]);
 
   const handleDeleted = useCallback((id: string) => {
-    setWorkspace((current) => current && { ...current, newsletters: current.newsletters.filter((entry) => entry.id !== id) });
+    void mutateWorkspace(
+      (current) => current && { ...current, newsletters: current.newsletters.filter((entry) => entry.id !== id) },
+      { revalidate: false },
+    );
     open(null);
-  }, [open]);
+  }, [mutateWorkspace, open]);
 
   const handleDuplicate = useCallback(async (document: NewsletterDocument) => {
     const subject = !document.subject || document.subject.endsWith(' (copy)')
@@ -223,9 +235,12 @@ export default function AdminNewsletter({ mode = 'newsletters', onSelectTab }: A
       method: 'POST',
       body: { document: { ...document, subject } },
     });
-    setWorkspace((current) => current && { ...current, newsletters: [newsletter, ...current.newsletters] });
+    void mutateWorkspace(
+      (current) => current && { ...current, newsletters: [newsletter, ...current.newsletters] },
+      { revalidate: false },
+    );
     open(newsletter.id);
-  }, [open]);
+  }, [mutateWorkspace, open]);
 
   const handleRunAutomationsNow = useCallback(async () => {
     setRunningAutomation(true);
@@ -263,13 +278,16 @@ export default function AdminNewsletter({ mode = 'newsletters', onSelectTab }: A
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(data.error || 'Could not update account signup welcome setting.');
-      setWorkspace((current) => current && {
-        ...current,
-        automationMeta: {
-          lastRunAt: current.automationMeta?.lastRunAt ?? null,
-          accountWelcomeEnabled: nextEnabled,
+      void mutateWorkspace(
+        (current) => current && {
+          ...current,
+          automationMeta: {
+            lastRunAt: current.automationMeta?.lastRunAt ?? null,
+            accountWelcomeEnabled: nextEnabled,
+          },
         },
-      });
+        { revalidate: false },
+      );
       setAutomationNotice({
         tone: 'success',
         text: nextEnabled

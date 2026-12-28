@@ -2,8 +2,10 @@
 'use client'
 
 import React, { Component, ErrorInfo, ReactNode, useEffect } from 'react'
+import dynamic from 'next/dynamic'
 import { usePathname } from 'next/navigation'
-import SiteFeedbackModal from '@/components/SiteFeedbackModal'
+
+const SiteFeedbackModal = dynamic(() => import('@/components/SiteFeedbackModal'), { ssr: false })
 
 interface Props {
   children: ReactNode
@@ -209,11 +211,13 @@ export class ErrorBoundary extends Component<Props, State> {
             </button>
           </div>
         </div>
-        <SiteFeedbackModal
-          open={this.state.reportOpen}
-          onClose={() => this.setState({ reportOpen: false })}
-          initialErrorMessage={this.state.error?.message || undefined}
-        />
+        {this.state.reportOpen && (
+          <SiteFeedbackModal
+            open={this.state.reportOpen}
+            onClose={() => this.setState({ reportOpen: false })}
+            initialErrorMessage={this.state.error?.message || undefined}
+          />
+        )}
       </div>
     )
   }

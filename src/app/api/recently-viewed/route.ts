@@ -6,8 +6,36 @@ import { getAllProducts } from '@/lib/commerce-server';
 
 export async function GET(request: NextRequest) {
   try {
-    const session = await requireUser();
     const { searchParams } = new URL(request.url);
+    const idsParam = searchParams.get('ids');
+
+    if (idsParam !== null) {
+      const requestedIds = Array.from(
+        new Set(
+          idsParam
+            .split(',')
+            .map((id) => id.trim())
+            .filter(Boolean),
+        ),
+      ).slice(0, 24);
+
+      if (requestedIds.length === 0) {
+        return NextResponse.json({ success: true, products: [] });
+      }
+
+      const allProducts = await getAllProducts();
+      const productMap = new Map(allProducts.map((product) => [product.id, product]));
+      const products = requestedIds
+        .map((id) => productMap.get(id))
+        .filter(Boolean);
+
+      return NextResponse.json({
+        success: true,
+        products,
+      });
+    }
+
+    const session = await requireUser();
     const limit = Math.min(parseInt(searchParams.get('limit') || '8', 10), 24);
 
     const recentViews = await db.productView.findMany({
@@ -21,8 +49,9 @@ export async function GET(request: NextRequest) {
 
     const uniqueProductIds = [...new Set(recentViews.map((view) => view.productId))].slice(0, limit);
     const allProducts = await getAllProducts();
+    const productMap = new Map(allProducts.map((product) => [product.id, product]));
     const products = uniqueProductIds
-      .map((id) => allProducts.find((product) => product.id === id))
+      .map((id) => productMap.get(id))
       .filter(Boolean);
 
     return NextResponse.json({

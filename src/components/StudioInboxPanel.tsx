@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import useSWR from 'swr';
 import Link from 'next/link';
-import { adminSettingFieldHref } from '@/components/AdminSettings';
+import { adminSettingFieldHref } from '@/lib/cms-edit-map';
 import { updatesPostPath } from '@/lib/site-content-shared';
 import { CRM_STAGES, type CrmStage, type StudioMessageRecord, type StudioThreadSummary } from '@/lib/studio-inbox-shared';
 

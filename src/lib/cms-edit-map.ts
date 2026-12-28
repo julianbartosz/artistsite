@@ -63,3 +63,11 @@ export function cmsEditHref(targetKey: string): string {
 export function cmsSectionElementId(page: SiteContentPage, section: string): string {
   return `cms-section-${page}-${section}`;
 }
+
+export function adminSettingFieldId(key: string): string {
+  return `setting-${key}`;
+}
+
+export function adminSettingFieldHref(key: string): string {
+  return `/admin?tab=settings#${adminSettingFieldId(key)}`;
+}

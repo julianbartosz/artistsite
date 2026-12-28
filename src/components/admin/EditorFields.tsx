@@ -128,11 +128,18 @@ export function EditorSection({
   defaultOpen?: boolean;
   id?: string;
 }) {
+  const [isOpen, setIsOpen] = React.useState(defaultOpen);
+
   return (
-    <details id={id} open={defaultOpen} className="scroll-mt-28 rounded-md border border-gray-200 p-4">
+    <details
+      id={id}
+      open={isOpen}
+      onToggle={(event) => setIsOpen(event.currentTarget.open)}
+      className="scroll-mt-28 rounded-md border border-gray-200 p-4"
+    >
       <summary className="cursor-pointer font-semibold text-gray-900">{title}</summary>
       {description && <p className="mt-1 text-xs text-gray-600">{description}</p>}
-      <div className="mt-4 space-y-4">{children}</div>
+      {isOpen && <div className="mt-4 space-y-4">{children}</div>}
     </details>
   );
 }

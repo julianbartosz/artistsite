@@ -1,9 +1,10 @@
 // Unified Marketing Dashboard System
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
+import useSWR from 'swr';
 import { safeExternalHref } from '@/lib/site-content-shared';
 import type { LucideIcon } from 'lucide-react';
 import { Megaphone, Smartphone, Tag } from 'lucide-react';
@@ -75,6 +76,18 @@ function resolveMarketingView(raw: string | null): MarketingView {
   return 'promos';
 }
 
+const marketingJsonFetcher = async (url: string) => {
+  const response = await fetch(url);
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error((data as { error?: string }).error || `Request failed with status ${response.status}`);
+  return data;
+};
+
+const marketingSwrOptions = {
+  revalidateOnFocus: false,
+  dedupingInterval: 10_000,
+} as const;
+
 export function UnifiedMarketingDashboard({
   onSelectTab,
 }: {
@@ -85,12 +98,38 @@ export function UnifiedMarketingDashboard({
   const viewParam = searchParams.get('view');
   const [view, setView] = useState<MarketingView>(() => resolveMarketingView(viewParam));
 
-  const [promoCodes, setPromoCodes] = useState<PromoCodeRecord[]>([]);
-  const [promosLoading, setPromosLoading] = useState(true);
-  const [cartRecoveryPromo, setCartRecoveryPromo] = useState<string>('');
-  const [campaigns, setCampaigns] = useState<CampaignsResponse>({ social: [], ads: [] });
-  const [campaignsLoading, setCampaignsLoading] = useState(true);
-  const [campaignsError, setCampaignsError] = useState<string | null>(null);
+  const {
+    data: promosData,
+    isLoading: promosSwrLoading,
+    mutate: mutatePromos,
+  } = useSWR<{ promoCodes?: PromoCodeRecord[] }>('/api/admin/promo-codes', marketingJsonFetcher, marketingSwrOptions);
+  const {
+    data: settingsData,
+    mutate: mutateSettings,
+  } = useSWR<{ settings?: Array<{ key: string; value?: string }> }>('/api/admin/settings', marketingJsonFetcher, marketingSwrOptions);
+  const {
+    data: campaignsData,
+    error: campaignsSwrError,
+    isLoading: campaignsSwrLoading,
+    mutate: mutateCampaigns,
+  } = useSWR<CampaignsResponse>('/api/marketing/campaigns', marketingJsonFetcher, marketingSwrOptions);
+
+  const promoCodes = useMemo<PromoCodeRecord[]>(() => promosData?.promoCodes || [], [promosData]);
+  const promosLoading = promosSwrLoading && !promosData;
+  const cartRecoveryPromo = useMemo(() => {
+    const record = (settingsData?.settings || []).find(
+      (entry) => entry.key === 'CART_RECOVERY_PROMO_CODE',
+    );
+    return record?.value?.trim() || '';
+  }, [settingsData]);
+  const campaigns = useMemo<CampaignsResponse>(() => ({
+    social: Array.isArray(campaignsData?.social) ? campaignsData.social : [],
+    ads: Array.isArray(campaignsData?.ads) ? campaignsData.ads : [],
+  }), [campaignsData]);
+  const campaignsLoading = campaignsSwrLoading && !campaignsData;
+  const campaignsError = campaignsSwrError
+    ? (campaignsSwrError instanceof Error ? campaignsSwrError.message : 'Failed to load campaigns')
+    : null;
 
   useEffect(() => {
     setView(resolveMarketingView(viewParam));
@@ -111,48 +150,12 @@ export function UnifiedMarketingDashboard({
   }, [router, searchParams]);
 
   const loadPromoCodes = useCallback(async () => {
-    try {
-      const [promosRes, settingsRes] = await Promise.all([
-        fetch('/api/admin/promo-codes'),
-        fetch('/api/admin/settings'),
-      ]);
-      const promosData = await promosRes.json().catch(() => ({}));
-      if (promosRes.ok) {
-        setPromoCodes(promosData.promoCodes || []);
-      }
-      if (settingsRes.ok) {
-        const settingsData = await settingsRes.json().catch(() => ({}));
-        const record = (settingsData.settings || []).find(
-          (entry: { key: string; value?: string }) => entry.key === 'CART_RECOVERY_PROMO_CODE',
-        );
-        setCartRecoveryPromo(record?.value?.trim() || '');
-      }
-    } finally {
-      setPromosLoading(false);
-    }
-  }, []);
+    await Promise.all([mutatePromos(), mutateSettings()]);
+  }, [mutatePromos, mutateSettings]);
 
   const loadCampaigns = useCallback(async () => {
-    try {
-      const response = await fetch('/api/marketing/campaigns');
-      if (!response.ok) throw new Error('Failed to load campaigns');
-      const data = await response.json();
-      setCampaigns({
-        social: Array.isArray(data.social) ? data.social : [],
-        ads: Array.isArray(data.ads) ? data.ads : [],
-      });
-      setCampaignsError(null);
-    } catch (error) {
-      setCampaignsError(error instanceof Error ? error.message : 'Failed to load campaigns');
-    } finally {
-      setCampaignsLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void loadPromoCodes();
-    void loadCampaigns();
-  }, [loadPromoCodes, loadCampaigns]);
+    await mutateCampaigns();
+  }, [mutateCampaigns]);
 
   const pillClass = (active: boolean) =>
     `inline-flex items-center gap-1.5 rounded-md px-4 py-2 text-sm font-medium transition-colors ${
@@ -246,7 +249,20 @@ export function UnifiedMarketingDashboard({
           promoCodes={promoCodes}
           loading={promosLoading}
           cartRecoveryPromo={cartRecoveryPromo}
-          onCartRecoveryChanged={setCartRecoveryPromo}
+          onCartRecoveryChanged={(nextCode) => {
+            void mutateSettings(
+              (current) => {
+                const existing = current?.settings ?? [];
+                const found = existing.some((entry) => entry.key === 'CART_RECOVERY_PROMO_CODE');
+                return {
+                  settings: found
+                    ? existing.map((entry) => (entry.key === 'CART_RECOVERY_PROMO_CODE' ? { ...entry, value: nextCode } : entry))
+                    : [...existing, { key: 'CART_RECOVERY_PROMO_CODE', value: nextCode }],
+                };
+              },
+              { revalidate: false },
+            );
+          }}
           onReload={loadPromoCodes}
           onSelectTab={onSelectTab}
         />

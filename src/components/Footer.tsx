@@ -1,8 +1,10 @@
 'use client';
 
 import React, { useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import type { CustomPageContent, SiteFooterContent, SiteIdentityContent } from '@/lib/site-content-shared';
+import { VariantImg } from '@/components/OptimizedImage';
+import type { CustomPageNavItem, SiteFooterContent, SiteIdentityContent } from '@/lib/site-content-shared';
 import {
   buildSurfaceStyleVars,
   DEFAULT_SITE_IDENTITY,
@@ -13,13 +15,14 @@ import {
 } from '@/lib/site-content-shared';
 import CmsEditAnchor from '@/components/admin/CmsEditAnchor';
 import { AnnouncementBar, resolveAnnouncementColors, SectionEdgeDivider } from '@/components/BrandChrome';
-import SiteFeedbackModal from '@/components/SiteFeedbackModal';
+
+const SiteFeedbackModal = dynamic(() => import('@/components/SiteFeedbackModal'), { ssr: false });
 
 const DEFAULT_FOOTER = DEFAULT_SITE_IDENTITY.footer;
 
 type FooterProps = {
   siteIdentity?: SiteIdentityContent;
-  customPages?: CustomPageContent[];
+  customPages?: CustomPageNavItem[];
   includeDraftNav?: boolean;
   footerContent?: SiteFooterContent;
   contactEmail?: string;
@@ -224,9 +227,10 @@ export function Footer({
   const renderExtraCallout = (centered = false) => (
     <div className={centered ? 'flex flex-col items-center text-center gap-3' : 'flex flex-col sm:flex-row items-start gap-4'}>
       {extraColumn.image?.trim() && (
-        <img
+        <VariantImg
           src={extraColumn.image}
           alt={extraColumn.heading.trim() || 'Featured callout'}
+          variantSize="thumb"
           className={`${extraImageShapeClass} shrink-0 object-cover shadow-sm`}
         />
       )}
@@ -618,7 +622,7 @@ export function Footer({
           )}
         </div>
       </footer>
-      <SiteFeedbackModal open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
+      {feedbackOpen && <SiteFeedbackModal open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />}
     </>
   );
 }
