@@ -20,6 +20,8 @@ import {
   CheckboxField,
   EditorSection,
   HtmlField,
+  OptionalColorField,
+  PhotoStyleFields,
   ReorderButtons,
   SelectField,
   TextAreaField,
@@ -28,18 +30,27 @@ import {
 } from '@/components/admin/EditorFields';
 import { IntegerField } from '@/components/admin/StudioFormFields';
 import MediaImageField from '@/components/admin/MediaImageField';
+import MediaThumb from '@/components/admin/MediaThumb';
 import GalleryField from '@/components/admin/GalleryField';
 import {
+  PHOTO_ASPECT_OVERRIDE_OPTIONS,
+  PHOTO_FRAME_OVERRIDE_OPTIONS,
+  PHOTO_SHAPE_OVERRIDE_OPTIONS,
   createCustomPageBlock,
   isReservedCustomPageSlug,
   isValidCustomPageSlug,
   slugifyCustomPageSlug,
   type CustomBlockAlign,
   type CustomBlockSurface,
+  type CustomBlockTextScale,
   type CustomBlockWidth,
   type CustomPageBlock,
   type CustomPageBlockType,
   type CustomPageContent,
+  type CustomPageGalleryBlock,
+  type PhotoAspectOverride,
+  type PhotoFrameOverride,
+  type PhotoShapeOverride,
 } from '@/lib/site-content-shared';
 
 type CustomPageEditorProps = {
@@ -86,39 +97,240 @@ const EMBED_LABELS: Record<Extract<CustomPageBlock, { type: 'embed' }>['module']
   'portfolio-grid': 'Portfolio grid',
   newsletter: 'Newsletter signup',
   'contact-form': 'Contact form',
+  marquee: 'Scrolling marquee',
   divider: 'Section divider',
 };
 
-const EMBED_DEFAULT_HEADINGS: Record<Extract<CustomPageBlock, { type: 'embed' }>['module'], string> = {
-  'shop-grid': 'Selected works',
-  'portfolio-grid': 'From the portfolio',
-  newsletter: 'Stay in the loop',
-  'contact-form': 'Send a message',
-  divider: '',
-};
-
-function blockSummary(block: CustomPageBlock): string {
+export function customBlockSummary(block: CustomPageBlock): string {
   switch (block.type) {
     case 'hero':
-      return block.heading.trim() || 'Untitled hero';
+      return block.heading.trim() || 'Hero banner';
     case 'text':
-      return block.heading.trim() || 'Formatted text';
+      return block.heading.trim() || 'Rich text';
     case 'split':
       return block.heading.trim() || 'Image + text';
     case 'gallery': {
       const count = block.images.length;
-      const base = block.heading.trim() || 'Gallery';
+      const base = block.heading.trim() || 'Photo gallery';
       return `${base} (${count} photo${count === 1 ? '' : 's'})`;
     }
     case 'columns':
-      return block.heading.trim() || `${block.items.length} cards`;
+      return block.heading.trim() || `${block.items.length} card${block.items.length === 1 ? '' : 's'}`;
     case 'quote':
-      return block.attribution.trim() || block.quote.trim().slice(0, 40) || 'Quote';
+      return block.attribution.trim() || block.quote.trim().slice(0, 40) || 'Pull quote';
     case 'cta':
       return block.heading.trim() || 'Call to action';
-    case 'embed':
+    case 'embed': {
+      if (block.module === 'marquee') {
+        return block.marqueeText.trim() ? `Marquee · ${block.marqueeText.trim().slice(0, 36)}` : 'Scrolling marquee';
+      }
       return `${EMBED_LABELS[block.module]}${block.heading.trim() ? ` · ${block.heading.trim()}` : ''}`;
+    }
   }
+}
+
+function GalleryPhotosInspector({
+  images,
+  onChange,
+}: {
+  images: CustomPageGalleryBlock['images'];
+  onChange: (next: CustomPageGalleryBlock['images']) => void;
+}) {
+  const [selectedIndices, setSelectedIndices] = useState<number[]>([]);
+  const [bulkShape, setBulkShape] = useState<PhotoShapeOverride | ''>('');
+  const [bulkFrame, setBulkFrame] = useState<PhotoFrameOverride | ''>('');
+  const [bulkAspect, setBulkAspect] = useState<PhotoAspectOverride | ''>('');
+
+  const activeSelection = selectedIndices.filter((idx) => idx >= 0 && idx < images.length);
+  const allSelected = images.length > 0 && activeSelection.length === images.length;
+  const overrideCount = images.filter(
+    (img) => (img.shape && img.shape !== 'inherit')
+      || (img.frame && img.frame !== 'inherit')
+      || (img.aspect && img.aspect !== 'inherit'),
+  ).length;
+
+  function toggleSelection(idx: number) {
+    setSelectedIndices((prev) => (prev.includes(idx) ? prev.filter((item) => item !== idx) : [...prev, idx]));
+  }
+
+  function applyBulkToSelected() {
+    if (activeSelection.length === 0) return;
+    if (!bulkShape && !bulkFrame && !bulkAspect) return;
+    const targets = new Set(activeSelection);
+    onChange(
+      images.map((img, idx) => {
+        if (!targets.has(idx)) return img;
+        return {
+          ...img,
+          ...(bulkShape ? { shape: bulkShape } : {}),
+          ...(bulkFrame ? { frame: bulkFrame } : {}),
+          ...(bulkAspect ? { aspect: bulkAspect } : {}),
+        };
+      }),
+    );
+  }
+
+  function resetAllOverrides() {
+    onChange(images.map((img) => ({ ...img, shape: 'inherit', frame: 'inherit', aspect: 'inherit' })));
+  }
+
+  const shapeOptions = PHOTO_SHAPE_OVERRIDE_OPTIONS.map((opt) => (
+    opt.value === 'inherit' ? { ...opt, label: 'Match gallery' } : opt
+  ));
+  const frameOptions = PHOTO_FRAME_OVERRIDE_OPTIONS.map((opt) => (
+    opt.value === 'inherit' ? { ...opt, label: 'Match gallery' } : opt
+  ));
+  const aspectOptions = PHOTO_ASPECT_OVERRIDE_OPTIONS.map((opt) => (
+    opt.value === 'inherit' ? { ...opt, label: 'Match gallery' } : opt
+  ));
+
+  return (
+    <details className="rounded-md border border-gray-200 p-3">
+      <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-2 text-xs font-medium text-gray-700">
+        <span>
+          Individual photo styling, captions &amp; alt text ({images.length})
+        </span>
+        {overrideCount > 0 && (
+          <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[11px] font-medium text-gray-700">
+            {overrideCount} custom
+          </span>
+        )}
+      </summary>
+      <div className="mt-3 space-y-3">
+        {images.length > 1 && (
+          <div className="rounded-md border border-gray-200 bg-gray-50 p-2.5 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSelectedIndices(allSelected ? [] : images.map((_, idx) => idx))}
+                  className="font-medium text-gray-700 underline-offset-2 hover:text-gray-900 hover:underline"
+                >
+                  {allSelected ? 'Clear selection' : 'Select all'}
+                </button>
+                <span className="text-gray-500">
+                  {activeSelection.length > 0
+                    ? `${activeSelection.length} selected`
+                    : 'Select photos below to style them in bulk'}
+                </span>
+              </div>
+              {overrideCount > 0 && (
+                <button
+                  type="button"
+                  onClick={resetAllOverrides}
+                  className="text-gray-600 underline-offset-2 hover:text-gray-900 hover:underline"
+                >
+                  Reset all photo overrides
+                </button>
+              )}
+            </div>
+            {activeSelection.length > 0 && (
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-4 sm:items-end">
+                <SelectField
+                  label="Shape"
+                  value={bulkShape}
+                  onChange={(value) => setBulkShape(value as PhotoShapeOverride | '')}
+                  options={[{ value: '', label: 'Keep current' }, ...shapeOptions]}
+                />
+                <SelectField
+                  label="Border"
+                  value={bulkFrame}
+                  onChange={(value) => setBulkFrame(value as PhotoFrameOverride | '')}
+                  options={[{ value: '', label: 'Keep current' }, ...frameOptions]}
+                />
+                <SelectField
+                  label="Crop"
+                  value={bulkAspect}
+                  onChange={(value) => setBulkAspect(value as PhotoAspectOverride | '')}
+                  options={[{ value: '', label: 'Keep current' }, ...aspectOptions]}
+                />
+                <button
+                  type="button"
+                  disabled={!bulkShape && !bulkFrame && !bulkAspect}
+                  onClick={applyBulkToSelected}
+                  className="h-10 rounded-md bg-gray-900 px-3 text-xs font-medium text-white hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  Apply to {activeSelection.length}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {images.map((img, imgIdx) => {
+          const isSelected = activeSelection.includes(imgIdx);
+          return (
+            <div
+              key={`${img.url}-${imgIdx}`}
+              className={`rounded-md border p-2.5 space-y-2.5 ${isSelected ? 'border-gray-900 bg-gray-50/70' : 'border-gray-200 bg-white'}`}
+            >
+              <div className="flex items-start gap-3">
+                {images.length > 1 && (
+                  <input
+                    type="checkbox"
+                    checked={isSelected}
+                    onChange={() => toggleSelection(imgIdx)}
+                    aria-label={`Select photo ${imgIdx + 1} for bulk styling`}
+                    className="mt-1 h-4 w-4 shrink-0 rounded border-gray-300"
+                  />
+                )}
+                <MediaThumb
+                  src={img.url}
+                  kind="image"
+                  sizes="56px"
+                  className="h-14 w-14 shrink-0 overflow-hidden rounded border border-gray-200"
+                />
+                <div className="grid min-w-0 flex-1 grid-cols-1 gap-2 sm:grid-cols-2">
+                  <TextField
+                    label={`Photo ${imgIdx + 1} caption`}
+                    value={img.caption}
+                    onChange={(caption) => onChange(
+                      images.map((cur, idx) => (idx === imgIdx ? { ...cur, caption } : cur)),
+                    )}
+                    placeholder="Optional caption"
+                  />
+                  <TextField
+                    label={`Photo ${imgIdx + 1} alt text`}
+                    value={img.alt}
+                    onChange={(alt) => onChange(
+                      images.map((cur, idx) => (idx === imgIdx ? { ...cur, alt } : cur)),
+                    )}
+                    placeholder="Accessible description"
+                  />
+                </div>
+              </div>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                <SelectField
+                  label="Shape"
+                  value={img.shape ?? 'inherit'}
+                  onChange={(value) => onChange(
+                    images.map((cur, idx) => (idx === imgIdx ? { ...cur, shape: value as PhotoShapeOverride } : cur)),
+                  )}
+                  options={shapeOptions}
+                />
+                <SelectField
+                  label="Border"
+                  value={img.frame ?? 'inherit'}
+                  onChange={(value) => onChange(
+                    images.map((cur, idx) => (idx === imgIdx ? { ...cur, frame: value as PhotoFrameOverride } : cur)),
+                  )}
+                  options={frameOptions}
+                />
+                <SelectField
+                  label="Crop"
+                  value={img.aspect ?? 'inherit'}
+                  onChange={(value) => onChange(
+                    images.map((cur, idx) => (idx === imgIdx ? { ...cur, aspect: value as PhotoAspectOverride } : cur)),
+                  )}
+                  options={aspectOptions}
+                />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </details>
+  );
 }
 
 function cloneBlockWithNewId(block: CustomPageBlock): CustomPageBlock {
@@ -138,12 +350,22 @@ function BlockStyleFields({
   onChange,
 }: {
   block: CustomPageBlock;
-  onChange: (patch: Partial<Pick<CustomPageBlock, 'surface' | 'customBgColor' | 'width' | 'align'>>) => void;
+  onChange: (
+    patch: Partial<
+      Pick<
+        CustomPageBlock,
+        'surface' | 'customBgColor' | 'customTextColor' | 'customHeadingColor' | 'width' | 'align' | 'textScale'
+      >
+    >,
+  ) => void;
 }) {
+  const isMarquee = block.type === 'embed' && block.module === 'marquee';
   return (
     <div className="rounded-md border border-gray-200 bg-gray-50/70 p-3 space-y-3">
-      <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">Section layout &amp; surface</p>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">
+        {isMarquee ? 'Banner colors' : 'Section layout, text & colors'}
+      </p>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <SelectField
           label="Background"
           value={block.surface}
@@ -156,48 +378,71 @@ function BlockStyleFields({
             { value: 'custom', label: 'Custom color' },
           ]}
         />
-        <SelectField
-          label="Width"
-          value={block.width}
-          onChange={(width) => onChange({ width: width as CustomBlockWidth })}
-          options={[
-            { value: 'narrow', label: 'Narrow (reading)' },
-            { value: 'standard', label: 'Standard' },
-            { value: 'wide', label: 'Wide' },
-            { value: 'full', label: 'Full bleed' },
-          ]}
-        />
-        <SelectField
-          label="Alignment"
-          value={block.align}
-          onChange={(align) => onChange({ align: align as CustomBlockAlign })}
-          options={[
-            { value: 'left', label: 'Left' },
-            { value: 'center', label: 'Centered' },
-          ]}
-        />
-      </div>
-      {block.surface === 'custom' && (
-        <div className="flex flex-wrap items-center gap-3">
-          <label className="text-xs font-medium text-gray-700">
-            Custom color
-            <input
-              type="color"
-              value={/^#[0-9a-fA-F]{6}$/.test(block.customBgColor) ? block.customBgColor : '#f5f0e8'}
-              onChange={(event) => onChange({ customBgColor: event.target.value })}
-              className="ml-2 h-8 w-10 cursor-pointer rounded border border-gray-300 align-middle"
+        {!isMarquee && (
+          <>
+            <SelectField
+              label="Width"
+              value={block.width}
+              onChange={(width) => onChange({ width: width as CustomBlockWidth })}
+              options={[
+                { value: 'narrow', label: 'Narrow (reading)' },
+                { value: 'standard', label: 'Standard' },
+                { value: 'wide', label: 'Wide' },
+                { value: 'full', label: 'Full bleed' },
+              ]}
             />
-          </label>
-          <input
-            type="text"
+            <SelectField
+              label="Alignment"
+              value={block.align}
+              onChange={(align) => onChange({ align: align as CustomBlockAlign })}
+              options={[
+                { value: 'left', label: 'Left' },
+                { value: 'center', label: 'Centered' },
+              ]}
+            />
+            <SelectField
+              label="Text size"
+              value={block.textScale ?? 'standard'}
+              onChange={(textScale) => onChange({ textScale: textScale as CustomBlockTextScale })}
+              options={[
+                { value: 'compact', label: 'Compact' },
+                { value: 'standard', label: 'Standard' },
+                { value: 'large', label: 'Large display' },
+              ]}
+            />
+          </>
+        )}
+      </div>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        {block.surface === 'custom' && (
+          <OptionalColorField
+            size="sm"
+            label="Background color"
             value={block.customBgColor}
-            onChange={(event) => onChange({ customBgColor: event.target.value })}
+            fallback="#f5f0e8"
             placeholder="#f5f0e8"
-            className="w-28 rounded-md border border-gray-300 px-2.5 py-1.5 text-xs font-mono"
-            aria-label="Custom background hex color"
+            onChange={(customBgColor) => onChange({ customBgColor })}
           />
-        </div>
-      )}
+        )}
+        <OptionalColorField
+          size="sm"
+          label="Text color (optional)"
+          value={block.customTextColor ?? ''}
+          fallback="#111827"
+          placeholder="Auto contrast"
+          onChange={(customTextColor) => onChange({ customTextColor })}
+        />
+        {!isMarquee && (
+          <OptionalColorField
+            size="sm"
+            label="Heading color (optional)"
+            value={block.customHeadingColor ?? ''}
+            fallback="#111827"
+            placeholder="Match text"
+            onChange={(customHeadingColor) => onChange({ customHeadingColor })}
+          />
+        )}
+      </div>
     </div>
   );
 }
@@ -213,9 +458,6 @@ export default function CustomPageEditor({
   onDuplicate,
   onDelete,
 }: CustomPageEditorProps) {
-  const [expandedBlockIds, setExpandedBlockIds] = useState<Record<string, boolean>>(() => (
-    page.blocks[0] ? { [page.blocks[0].id]: true } : {}
-  ));
   const [slugDraft, setSlugDraft] = useState(page.slug);
   const [slugTouched, setSlugTouched] = useState(false);
 
@@ -225,7 +467,6 @@ export default function CustomPageEditor({
     setTrackedPageId(page.id);
     setSlugDraft(page.slug);
     setSlugTouched(false);
-    setExpandedBlockIds(page.blocks[0] ? { [page.blocks[0].id]: true } : {});
   }
 
   const normalizedDraft = slugifyCustomPageSlug(slugDraft);
@@ -269,44 +510,6 @@ export default function CustomPageEditor({
     if (cleaned && isValidCustomPageSlug(cleaned) && !otherSlugSet.has(cleaned)) {
       patchPage({ slug: cleaned });
     }
-  }
-
-  function updateBlock(index: number, nextBlock: CustomPageBlock) {
-    patchPage((current) => ({
-      blocks: current.blocks.map((block, currentIndex) => (currentIndex === index ? nextBlock : block)),
-    }));
-  }
-
-  function addBlock(type: CustomPageBlockType) {
-    const created = createCustomPageBlock(type);
-    patchPage((current) => ({ blocks: [...current.blocks, created] }));
-    setExpandedBlockIds((prev) => ({ ...prev, [created.id]: true }));
-  }
-
-  function duplicateBlock(index: number) {
-    let createdId = '';
-    patchPage((current) => {
-      const source = current.blocks[index];
-      if (!source) return {};
-      const copy = cloneBlockWithNewId(source);
-      createdId = copy.id;
-      const next = [...current.blocks];
-      next.splice(index + 1, 0, copy);
-      return { blocks: next };
-    });
-    if (createdId) {
-      setExpandedBlockIds((prev) => ({ ...prev, [createdId]: true }));
-    }
-  }
-
-  function removeBlock(index: number) {
-    patchPage((current) => ({
-      blocks: current.blocks.filter((_, currentIndex) => currentIndex !== index),
-    }));
-  }
-
-  function toggleBlock(id: string) {
-    setExpandedBlockIds((prev) => ({ ...prev, [id]: !prev[id] }));
   }
 
   return (
@@ -476,34 +679,12 @@ export default function CustomPageEditor({
               { value: 'wide', label: 'Wide (gallery showcase)' },
             ]}
           />
-          <div>
-            <label className="block text-sm font-medium text-gray-700">Page canvas override (optional)</label>
-            <div className="mt-1 flex items-center gap-2">
-              <input
-                type="color"
-                value={/^#[0-9a-fA-F]{6}$/.test(page.canvasColor) ? page.canvasColor : '#ffffff'}
-                onChange={(event) => patchPage({ canvasColor: event.target.value })}
-                className="h-9 w-11 cursor-pointer rounded border border-gray-300"
-                aria-label="Pick page background color"
-              />
-              <input
-                type="text"
-                value={page.canvasColor}
-                onChange={(event) => patchPage({ canvasColor: event.target.value })}
-                placeholder="Inherit site canvas"
-                className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm font-mono"
-              />
-              {page.canvasColor && (
-                <button
-                  type="button"
-                  onClick={() => patchPage({ canvasColor: '' })}
-                  className="shrink-0 rounded-md border border-gray-300 px-2.5 py-2 text-xs text-gray-700 hover:bg-gray-50"
-                >
-                  Reset
-                </button>
-              )}
-            </div>
-          </div>
+          <OptionalColorField
+            label="Page background override (optional)"
+            value={page.canvasColor}
+            placeholder="Inherit site canvas"
+            onChange={(canvasColor) => patchPage({ canvasColor })}
+          />
         </div>
 
         <TextAreaField
@@ -516,26 +697,98 @@ export default function CustomPageEditor({
       </EditorSection>
 
       {/* Block Composer */}
+      <CustomBlocksBuilder
+        key={page.id}
+        blocks={page.blocks}
+        onChange={(updater) => patchPage((current) => ({ blocks: updater(current.blocks) }))}
+        contextTitle={page.title}
+      />
+    </div>
+  );
+}
+
+export type CustomBlocksBuilderProps = {
+  blocks: CustomPageBlock[];
+  onChange: (updater: (current: CustomPageBlock[]) => CustomPageBlock[]) => void;
+  heading?: string;
+  description?: string;
+  emptyMessage?: string;
+  contextTitle?: string;
+  showReorder?: boolean;
+  onBlockAdded?: (block: CustomPageBlock) => void;
+  onBlockRemoved?: (block: CustomPageBlock) => void;
+};
+
+export function CustomBlocksBuilder({
+  blocks,
+  onChange,
+  heading = 'Page blocks',
+  description = 'Stack, reorder, and color-block any mix of galleries, stories, marquees, and live modules.',
+  emptyMessage = 'Your canvas is blank — pick a block below to start building.',
+  contextTitle = 'Page',
+  showReorder = true,
+  onBlockAdded,
+  onBlockRemoved,
+}: CustomBlocksBuilderProps) {
+  const [expandedBlockIds, setExpandedBlockIds] = useState<Record<string, boolean>>(() => (
+    blocks[0] ? { [blocks[0].id]: true } : {}
+  ));
+
+  function updateBlock(index: number, nextBlock: CustomPageBlock) {
+    onChange((current) =>
+      current.map((block, currentIndex) => (currentIndex === index ? nextBlock : block)),
+    );
+  }
+
+  function addBlock(type: CustomPageBlockType) {
+    const created = createCustomPageBlock(type);
+    onChange((current) => [...current, created]);
+    onBlockAdded?.(created);
+    setExpandedBlockIds((prev) => ({ ...prev, [created.id]: true }));
+  }
+
+  function duplicateBlock(index: number) {
+    const source = blocks[index];
+    if (!source) return;
+    const copy = cloneBlockWithNewId(source);
+    onChange((current) => {
+      const next = [...current];
+      next.splice(index + 1, 0, copy);
+      return next;
+    });
+    onBlockAdded?.(copy);
+    setExpandedBlockIds((prev) => ({ ...prev, [copy.id]: true }));
+  }
+
+  function removeBlock(index: number) {
+    const target = blocks[index];
+    onChange((current) => current.filter((_, currentIndex) => currentIndex !== index));
+    if (target) onBlockRemoved?.(target);
+  }
+
+  function toggleBlock(id: string) {
+    setExpandedBlockIds((prev) => ({ ...prev, [id]: !prev[id] }));
+  }
+
+  return (
       <div className="space-y-3">
         <div className="flex items-center justify-between">
           <div>
-            <h3 className="text-sm font-semibold text-gray-900">Page blocks</h3>
-            <p className="text-xs text-gray-500">
-              Stack, reorder, and format blocks to build any layout you imagine.
-            </p>
+            <h3 className="text-sm font-semibold text-gray-900">{heading}</h3>
+            <p className="text-xs text-gray-500">{description}</p>
           </div>
           <span className="text-xs text-gray-500">
-            {page.blocks.length} block{page.blocks.length === 1 ? '' : 's'}
+            {blocks.length} block{blocks.length === 1 ? '' : 's'}
           </span>
         </div>
 
-        {page.blocks.length === 0 ? (
+        {blocks.length === 0 ? (
           <div className="rounded-lg border border-dashed border-gray-300 bg-gray-50/50 p-6 text-center text-sm text-gray-600">
-            Your canvas is blank — pick a block below to start building.
+            {emptyMessage}
           </div>
         ) : (
           <div className="space-y-3">
-            {page.blocks.map((block, index) => {
+            {blocks.map((block, index) => {
               const isOpen = Boolean(expandedBlockIds[block.id]);
               return (
                 <div
@@ -559,22 +812,24 @@ export default function CustomPageEditor({
                         {BLOCK_LABELS[block.type]}
                       </span>
                       <span className="truncate text-sm font-medium text-gray-900">
-                        {blockSummary(block)}
+                        {customBlockSummary(block)}
                       </span>
                     </button>
 
                     <div className="flex items-center gap-1.5">
-                      <ReorderButtons
-                        name={blockSummary(block)}
-                        index={index}
-                        count={page.blocks.length}
-                        onMove={(direction) => patchPage((current) => ({ blocks: reorder(current.blocks, index, direction) }))}
-                      />
+                      {showReorder && (
+                        <ReorderButtons
+                          name={customBlockSummary(block)}
+                          index={index}
+                          count={blocks.length}
+                          onMove={(direction) => onChange((current) => reorder(current, index, direction))}
+                        />
+                      )}
                       <button
                         type="button"
                         onClick={() => duplicateBlock(index)}
                         title="Duplicate block"
-                        aria-label={`Duplicate ${blockSummary(block)}`}
+                        aria-label={`Duplicate ${customBlockSummary(block)}`}
                         className="inline-flex min-h-9 items-center rounded border border-gray-300 bg-white px-2 text-xs text-gray-700 hover:bg-gray-50"
                       >
                         <Copy className="h-3.5 w-3.5" aria-hidden="true" />
@@ -583,7 +838,7 @@ export default function CustomPageEditor({
                         type="button"
                         onClick={() => removeBlock(index)}
                         title="Remove block"
-                        aria-label={`Remove ${blockSummary(block)}`}
+                        aria-label={`Remove ${customBlockSummary(block)}`}
                         className="inline-flex min-h-9 items-center rounded border border-red-200 bg-white px-2 text-xs text-red-700 hover:bg-red-50"
                       >
                         <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -647,6 +902,14 @@ export default function CustomPageEditor({
                               placeholder="Describe the photo"
                             />
                           </div>
+                          {block.imagePlacement !== 'background' && block.image.trim() && (
+                            <PhotoStyleFields
+                              imageShape={block.imageShape ?? 'inherit'}
+                              photoFrame={block.photoFrame ?? 'inherit'}
+                              onShapeChange={(imageShape) => updateBlock(index, { ...block, imageShape })}
+                              onFrameChange={(photoFrame) => updateBlock(index, { ...block, photoFrame })}
+                            />
+                          )}
                           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                             <TextField
                               label="Primary button label"
@@ -673,6 +936,14 @@ export default function CustomPageEditor({
                               placeholder="/portfolio"
                             />
                           </div>
+                          <OptionalColorField
+                            size="sm"
+                            label="Button color (optional)"
+                            value={block.buttonColor ?? ''}
+                            fallback="#111827"
+                            placeholder="Use brand color"
+                            onChange={(buttonColor) => updateBlock(index, { ...block, buttonColor })}
+                          />
                         </>
                       )}
 
@@ -698,7 +969,7 @@ export default function CustomPageEditor({
                             value={block.image}
                             onChange={(image) => updateBlock(index, { ...block, image })}
                           />
-                          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                             <SelectField
                               label="Photo side"
                               value={block.mediaSide}
@@ -719,19 +990,13 @@ export default function CustomPageEditor({
                                 { value: 'landscape', label: 'Landscape (3:2)' },
                               ]}
                             />
-                            <SelectField
-                              label="Photo corners"
-                              value={block.imageShape}
-                              onChange={(imageShape) => updateBlock(index, { ...block, imageShape: imageShape as typeof block.imageShape })}
-                              options={[
-                                { value: 'inherit', label: 'Match site theme' },
-                                { value: 'square', label: 'Sharp square' },
-                                { value: 'rounded', label: 'Soft rounded' },
-                                { value: 'pill', label: 'Extra rounded' },
-                                { value: 'arch', label: 'Arch top' },
-                              ]}
-                            />
                           </div>
+                          <PhotoStyleFields
+                            imageShape={block.imageShape ?? 'inherit'}
+                            photoFrame={block.photoFrame ?? 'inherit'}
+                            onShapeChange={(imageShape) => updateBlock(index, { ...block, imageShape })}
+                            onFrameChange={(photoFrame) => updateBlock(index, { ...block, photoFrame })}
+                          />
                           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                             <TextField
                               label="Eyebrow (optional)"
@@ -760,6 +1025,24 @@ export default function CustomPageEditor({
                               value={block.ctaHref}
                               onChange={(ctaHref) => updateBlock(index, { ...block, ctaHref })}
                               placeholder="/shop or https://..."
+                            />
+                          </div>
+                          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            <OptionalColorField
+                              size="sm"
+                              label="Inner card background (optional)"
+                              value={block.cardBgColor ?? ''}
+                              fallback="#37513c"
+                              placeholder="No inner card"
+                              onChange={(cardBgColor) => updateBlock(index, { ...block, cardBgColor })}
+                            />
+                            <OptionalColorField
+                              size="sm"
+                              label="Button color (optional)"
+                              value={block.buttonColor ?? ''}
+                              fallback="#111827"
+                              placeholder="Use brand color"
+                              onChange={(buttonColor) => updateBlock(index, { ...block, buttonColor })}
                             />
                           </div>
                         </>
@@ -812,6 +1095,13 @@ export default function CustomPageEditor({
                               ]}
                             />
                           </div>
+                          <PhotoStyleFields
+                            imageShape={block.imageShape ?? 'inherit'}
+                            photoFrame={block.photoFrame ?? 'inherit'}
+                            onShapeChange={(imageShape) => updateBlock(index, { ...block, imageShape })}
+                            onFrameChange={(photoFrame) => updateBlock(index, { ...block, photoFrame })}
+                            help="Applies to every photo in this gallery unless overridden on an individual photo below."
+                          />
                           <GalleryField
                             label="Photos"
                             value={block.images.map((img) => img.url)}
@@ -819,42 +1109,46 @@ export default function CustomPageEditor({
                               const existingByUrl = new Map(block.images.map((img) => [img.url, img]));
                               updateBlock(index, {
                                 ...block,
-                                images: urls.map((url) => existingByUrl.get(url) ?? { url, alt: '', caption: '' }),
+                                images: urls.map((url) => existingByUrl.get(url) ?? {
+                                  url,
+                                  alt: '',
+                                  caption: '',
+                                  shape: 'inherit',
+                                  frame: 'inherit',
+                                  aspect: 'inherit',
+                                }),
                               });
                             }}
-                            help="Upload multiple images or pick from your media library. Reorder freely."
+                            help="Upload multiple images or pick from your media library. Reorder freely or select multiple to bulk-remove."
                           />
                           {block.images.length > 0 && (
-                            <details className="rounded-md border border-gray-200 p-3">
-                              <summary className="cursor-pointer text-xs font-medium text-gray-700">
-                                Edit photo captions &amp; alt text ({block.images.length})
-                              </summary>
-                              <div className="mt-3 space-y-3">
-                                {block.images.map((img, imgIdx) => (
-                                  <div key={`${img.url}-${imgIdx}`} className="grid grid-cols-1 gap-2 sm:grid-cols-2 border-t border-gray-100 pt-2.5 first:border-t-0 first:pt-0">
-                                    <TextField
-                                      label={`Photo ${imgIdx + 1} caption`}
-                                      value={img.caption}
-                                      onChange={(caption) => updateBlock(index, {
-                                        ...block,
-                                        images: block.images.map((cur, idx) => (idx === imgIdx ? { ...cur, caption } : cur)),
-                                      })}
-                                      placeholder="Optional caption"
-                                    />
-                                    <TextField
-                                      label={`Photo ${imgIdx + 1} alt text`}
-                                      value={img.alt}
-                                      onChange={(alt) => updateBlock(index, {
-                                        ...block,
-                                        images: block.images.map((cur, idx) => (idx === imgIdx ? { ...cur, alt } : cur)),
-                                      })}
-                                      placeholder="Accessible description"
-                                    />
-                                  </div>
-                                ))}
-                              </div>
-                            </details>
+                            <GalleryPhotosInspector
+                              images={block.images}
+                              onChange={(images) => updateBlock(index, { ...block, images })}
+                            />
                           )}
+                          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                            <TextField
+                              label="Button label (optional)"
+                              value={block.ctaLabel ?? ''}
+                              onChange={(ctaLabel) => updateBlock(index, { ...block, ctaLabel })}
+                              placeholder="e.g. Shop all"
+                            />
+                            <TextField
+                              label="Button link"
+                              value={block.ctaHref ?? ''}
+                              onChange={(ctaHref) => updateBlock(index, { ...block, ctaHref })}
+                              placeholder="/shop"
+                            />
+                            <OptionalColorField
+                              size="sm"
+                              label="Button color (optional)"
+                              value={block.buttonColor ?? ''}
+                              fallback="#111827"
+                              placeholder="Use brand color"
+                              onChange={(buttonColor) => updateBlock(index, { ...block, buttonColor })}
+                            />
+                          </div>
                         </>
                       )}
 
@@ -893,6 +1187,13 @@ export default function CustomPageEditor({
                               ]}
                             />
                           </div>
+                          <PhotoStyleFields
+                            imageShape={block.imageShape ?? 'inherit'}
+                            photoFrame={block.photoFrame ?? 'inherit'}
+                            onShapeChange={(imageShape) => updateBlock(index, { ...block, imageShape })}
+                            onFrameChange={(photoFrame) => updateBlock(index, { ...block, photoFrame })}
+                            help="Default photo style for card images in this section."
+                          />
                           <div className="space-y-3">
                             {block.items.map((item, itemIdx) => (
                               <div key={item.id} className="rounded-md border border-gray-200 p-3 space-y-3">
@@ -943,6 +1244,21 @@ export default function CustomPageEditor({
                                     items: block.items.map((cur, curIdx) => (curIdx === itemIdx ? { ...cur, image } : cur)),
                                   })}
                                 />
+                                {item.image.trim() && (
+                                  <PhotoStyleFields
+                                    imageShape={item.imageShape ?? 'inherit'}
+                                    photoFrame={item.photoFrame ?? 'inherit'}
+                                    inheritLabel="Match section"
+                                    onShapeChange={(imageShape) => updateBlock(index, {
+                                      ...block,
+                                      items: block.items.map((cur, curIdx) => (curIdx === itemIdx ? { ...cur, imageShape } : cur)),
+                                    })}
+                                    onFrameChange={(photoFrame) => updateBlock(index, {
+                                      ...block,
+                                      items: block.items.map((cur, curIdx) => (curIdx === itemIdx ? { ...cur, photoFrame } : cur)),
+                                    })}
+                                  />
+                                )}
                                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                                   <TextField
                                     label="Link label (optional)"
@@ -974,8 +1290,10 @@ export default function CustomPageEditor({
                                     id: `col-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
                                     image: '',
                                     imageAlt: '',
-                                    title: `Item ${block.items.length + 1}`,
-                                    bodyHtml: '<p>Describe this item.</p>',
+                                    imageShape: 'inherit',
+                                    photoFrame: 'inherit',
+                                    title: '',
+                                    bodyHtml: '',
                                     linkLabel: '',
                                     linkHref: '',
                                   },
@@ -1052,6 +1370,14 @@ export default function CustomPageEditor({
                               placeholder="/shop"
                             />
                           </div>
+                          <OptionalColorField
+                            size="sm"
+                            label="Button color (optional)"
+                            value={block.buttonColor ?? ''}
+                            fallback="#111827"
+                            placeholder="Use brand color"
+                            onChange={(buttonColor) => updateBlock(index, { ...block, buttonColor })}
+                          />
                         </>
                       )}
 
@@ -1062,24 +1388,22 @@ export default function CustomPageEditor({
                             value={block.module}
                             onChange={(nextModule) => {
                               const moduleType = nextModule as typeof block.module;
-                              const isDefaultHeading = !block.heading.trim()
-                                || Object.values(EMBED_DEFAULT_HEADINGS).includes(block.heading.trim());
                               updateBlock(index, {
                                 ...block,
                                 module: moduleType,
-                                heading: isDefaultHeading ? EMBED_DEFAULT_HEADINGS[moduleType] : block.heading,
                               });
                             }}
                             options={[
                               { value: 'shop-grid', label: 'Live shop products grid' },
                               { value: 'portfolio-grid', label: 'Live portfolio artworks grid' },
+                              { value: 'marquee', label: 'Announcement / marquee banner' },
                               { value: 'newsletter', label: 'Newsletter signup form' },
                               { value: 'contact-form', label: 'Inline contact / inquiry form' },
                               { value: 'divider', label: 'Visual divider / spacer' },
                             ]}
                           />
 
-                          {block.module !== 'divider' && (
+                          {block.module !== 'divider' && block.module !== 'marquee' && (
                             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                               <TextField
                                 label="Heading (optional)"
@@ -1091,6 +1415,63 @@ export default function CustomPageEditor({
                                 value={block.intro}
                                 onChange={(intro) => updateBlock(index, { ...block, intro })}
                               />
+                            </div>
+                          )}
+
+                          {block.module === 'marquee' && (
+                            <div className="space-y-3">
+                              <TextField
+                                label="Banner text"
+                                value={block.marqueeText ?? ''}
+                                onChange={(marqueeText) => updateBlock(index, { ...block, marqueeText })}
+                                placeholder="Announce a new release, studio drop, or headline"
+                              />
+                              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                                <SelectField
+                                  label="Motion"
+                                  value={block.marqueeStyle ?? 'marquee'}
+                                  onChange={(marqueeStyle) => updateBlock(index, {
+                                    ...block,
+                                    marqueeStyle: marqueeStyle as 'marquee' | 'static',
+                                  })}
+                                  options={[
+                                    { value: 'marquee', label: 'Scrolling marquee' },
+                                    { value: 'static', label: 'Static centered bar' },
+                                  ]}
+                                />
+                                <SelectField
+                                  label="Text size"
+                                  value={block.marqueeSize ?? 'compact'}
+                                  onChange={(marqueeSize) => updateBlock(index, {
+                                    ...block,
+                                    marqueeSize: marqueeSize as 'compact' | 'display',
+                                  })}
+                                  options={[
+                                    { value: 'display', label: 'Large display' },
+                                    { value: 'compact', label: 'Compact ribbon' },
+                                  ]}
+                                />
+                                <TextField
+                                  label="Separator glyph"
+                                  value={block.marqueeSeparator ?? ''}
+                                  onChange={(marqueeSeparator) => updateBlock(index, { ...block, marqueeSeparator })}
+                                  placeholder="✦"
+                                />
+                              </div>
+                              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                                <TextField
+                                  label="Link destination (optional)"
+                                  value={block.linkHref ?? ''}
+                                  onChange={(linkHref) => updateBlock(index, { ...block, linkHref })}
+                                  placeholder="/shop"
+                                />
+                                <TextField
+                                  label="Link label (optional)"
+                                  value={block.linkLabel ?? ''}
+                                  onChange={(linkLabel) => updateBlock(index, { ...block, linkLabel })}
+                                  placeholder="Shop now"
+                                />
+                              </div>
                             </div>
                           )}
 
@@ -1137,14 +1518,14 @@ export default function CustomPageEditor({
                                   label="Email subject tag"
                                   value={block.subject}
                                   onChange={(subject) => updateBlock(index, { ...block, subject })}
-                                  placeholder={`e.g. ${page.title} inquiry`}
+                                  placeholder={`e.g. ${contextTitle} inquiry`}
                                 />
                               )}
                             </div>
                           )}
 
                           {block.module === 'divider' && (
-                            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
                               <SelectField
                                 label="Divider style"
                                 value={block.dividerStyle}
@@ -1158,11 +1539,23 @@ export default function CustomPageEditor({
                                 ]}
                               />
                               {block.dividerStyle !== 'space' && (
-                                <TextField
-                                  label="Divider color (optional hex)"
+                                <OptionalColorField
+                                  size="sm"
+                                  label="Upper / trim color"
                                   value={block.dividerColor}
+                                  fallback="#8b2635"
+                                  placeholder="Theme accent"
                                   onChange={(dividerColor) => updateBlock(index, { ...block, dividerColor })}
-                                  placeholder="Inherit theme accent"
+                                />
+                              )}
+                              {(block.dividerStyle === 'wave' || block.dividerStyle === 'scallop' || block.dividerStyle === 'bold-rule') && (
+                                <OptionalColorField
+                                  size="sm"
+                                  label="Lower band color"
+                                  value={block.dividerBottomColor ?? ''}
+                                  fallback="#ffffff"
+                                  placeholder="Page canvas"
+                                  onChange={(dividerBottomColor) => updateBlock(index, { ...block, dividerBottomColor })}
                                 />
                               )}
                             </div>
@@ -1208,6 +1601,5 @@ export default function CustomPageEditor({
           </div>
         </div>
       </div>
-    </div>
   );
 }

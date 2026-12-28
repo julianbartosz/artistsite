@@ -60,6 +60,11 @@ export const cardTitleFontSchema = z.enum(['heading', 'body']);
 export const navStyleSchema = z.enum(['normal', 'uppercase']);
 export const imageShapeSchema = z.enum(['theme', 'square', 'rounded', 'pill', 'arch']);
 export const photoFrameSchema = z.enum(['none', 'thin', 'matte']);
+export const photoShapeOverrideSchema = z.enum(['inherit', 'square', 'rounded', 'pill', 'arch']);
+export const photoFrameOverrideSchema = z.enum(['inherit', 'none', 'thin', 'matte']);
+export const photoAspectOverrideSchema = z.enum(['inherit', 'square', 'portrait', 'landscape', 'natural']);
+export const photoFitOverrideSchema = z.enum(['inherit', 'cover', 'contain']);
+export const customBlockTextScaleSchema = z.enum(['compact', 'standard', 'large']);
 export const buttonStyleSchema = z.enum(['solid', 'outline', 'offset']);
 export const cardChromeSchema = z.enum(['framed', 'open']);
 export const cardAlignSchema = z.enum(['left', 'center']);
@@ -97,6 +102,84 @@ export type CardTitleFont = z.infer<typeof cardTitleFontSchema>;
 export type NavStyle = z.infer<typeof navStyleSchema>;
 export type ImageShape = z.infer<typeof imageShapeSchema>;
 export type PhotoFrame = z.infer<typeof photoFrameSchema>;
+export type PhotoShapeOverride = z.infer<typeof photoShapeOverrideSchema>;
+export type PhotoFrameOverride = z.infer<typeof photoFrameOverrideSchema>;
+export type PhotoAspectOverride = z.infer<typeof photoAspectOverrideSchema>;
+export type PhotoFitOverride = z.infer<typeof photoFitOverrideSchema>;
+export type CustomBlockTextScale = z.infer<typeof customBlockTextScaleSchema>;
+
+export const PHOTO_SHAPE_OVERRIDE_OPTIONS: Array<{ value: PhotoShapeOverride; label: string }> = [
+  { value: 'inherit', label: 'Match site' },
+  { value: 'square', label: 'Square 90°' },
+  { value: 'rounded', label: 'Rounded' },
+  { value: 'pill', label: 'Soft capsule' },
+  { value: 'arch', label: 'Arch top' },
+];
+
+export const PHOTO_FRAME_OVERRIDE_OPTIONS: Array<{ value: PhotoFrameOverride; label: string }> = [
+  { value: 'inherit', label: 'Match site' },
+  { value: 'none', label: 'Borderless' },
+  { value: 'thin', label: 'Hairline border' },
+  { value: 'matte', label: 'Museum matte' },
+];
+
+export const PHOTO_ASPECT_OVERRIDE_OPTIONS: Array<{ value: PhotoAspectOverride; label: string }> = [
+  { value: 'inherit', label: 'Match gallery / page' },
+  { value: 'square', label: 'Square' },
+  { value: 'portrait', label: 'Portrait (4:5)' },
+  { value: 'landscape', label: 'Landscape (3:2)' },
+  { value: 'natural', label: 'Natural height' },
+];
+
+export const PHOTO_FIT_OVERRIDE_OPTIONS: Array<{ value: PhotoFitOverride; label: string }> = [
+  { value: 'inherit', label: 'Match page' },
+  { value: 'cover', label: 'Fill frame (may crop)' },
+  { value: 'contain', label: 'Show full artwork' },
+];
+
+/**
+ * Resolves effective photo shape & frame across up to three layers:
+ * individual item override -> section/page override -> site theme default.
+ */
+export function resolvePhotoPresentation(
+  theme: Pick<SiteTheme, 'imageShape' | 'photoFrame'> | null | undefined,
+  section?: { imageShape?: PhotoShapeOverride | null; photoFrame?: PhotoFrameOverride | null } | null,
+  item?: { shape?: PhotoShapeOverride | null; frame?: PhotoFrameOverride | null; imageShape?: PhotoShapeOverride | null; photoFrame?: PhotoFrameOverride | null } | null,
+): { shape: ImageShape; frame: PhotoFrame } {
+  const itemShape = item?.shape ?? item?.imageShape;
+  const itemFrame = item?.frame ?? item?.photoFrame;
+
+  const shape: ImageShape =
+    itemShape && itemShape !== 'inherit'
+      ? itemShape
+      : section?.imageShape && section.imageShape !== 'inherit'
+        ? section.imageShape
+        : theme?.imageShape ?? 'theme';
+
+  const frame: PhotoFrame =
+    itemFrame && itemFrame !== 'inherit'
+      ? itemFrame
+      : section?.photoFrame && section.photoFrame !== 'inherit'
+        ? section.photoFrame
+        : theme?.photoFrame ?? 'none';
+
+  return { shape, frame };
+}
+
+/** Data attributes placed directly on `.brand-photo` / `.brand-card-media` containers for deterministic styling. */
+export function photoPresentationAttrs(
+  shape?: ImageShape | PhotoShapeOverride | null,
+  frame?: PhotoFrame | PhotoFrameOverride | null,
+): { 'data-photo-shape'?: ImageShape; 'data-photo-frame'?: PhotoFrame } {
+  const attrs: { 'data-photo-shape'?: ImageShape; 'data-photo-frame'?: PhotoFrame } = {};
+  if (shape && shape !== 'inherit') {
+    attrs['data-photo-shape'] = shape;
+  }
+  if (frame && frame !== 'inherit') {
+    attrs['data-photo-frame'] = frame;
+  }
+  return attrs;
+}
 export type ButtonStyle = z.infer<typeof buttonStyleSchema>;
 export type CardChrome = z.infer<typeof cardChromeSchema>;
 export type CardAlign = z.infer<typeof cardAlignSchema>;
@@ -124,6 +207,21 @@ export type HomeLayoutTemplate = z.infer<typeof homeLayoutTemplateSchema>;
 
 export const HOME_SECTION_KEYS = ['hero', 'featured', 'about', 'blog', 'newsletter'] as const;
 export type HomeSectionKey = (typeof HOME_SECTION_KEYS)[number];
+export const HOME_BLOCK_PREFIX = 'block:' as const;
+export type HomeBlockOrderKey = `${typeof HOME_BLOCK_PREFIX}${string}`;
+export type HomeOrderItem = HomeSectionKey | HomeBlockOrderKey;
+
+export function isHomeBlockOrderKey(value: unknown): value is HomeBlockOrderKey {
+  return typeof value === 'string' && value.startsWith(HOME_BLOCK_PREFIX) && value.length > HOME_BLOCK_PREFIX.length;
+}
+
+export function homeBlockOrderKey(blockId: string): HomeBlockOrderKey {
+  return `${HOME_BLOCK_PREFIX}${blockId}`;
+}
+
+export function homeBlockIdFromOrderKey(key: HomeOrderItem): string | null {
+  return isHomeBlockOrderKey(key) ? key.slice(HOME_BLOCK_PREFIX.length) : null;
+}
 
 export const BIO_SECTION_KEYS = ['statement', 'background', 'achievements', 'studio', 'collections', 'cta'] as const;
 export type BioSectionKey = (typeof BIO_SECTION_KEYS)[number];
@@ -767,13 +865,21 @@ export function normalizeBioSectionOrder(value: unknown): BioSectionKey[] {
   return order;
 }
 
-export function normalizeHomeSectionOrder(value: unknown): HomeSectionKey[] {
+export function normalizeHomeSectionOrder(
+  value: unknown,
+  validBlockIds?: readonly string[],
+): HomeOrderItem[] {
   const incoming = Array.isArray(value) ? value : [];
-  const order: HomeSectionKey[] = [];
+  const validSet = validBlockIds ? new Set(validBlockIds) : null;
+  const order: HomeOrderItem[] = [];
 
   for (const item of incoming) {
     if (isHomeSectionKey(item) && !order.includes(item)) {
       order.push(item);
+    } else if (isHomeBlockOrderKey(item) && !order.includes(item)) {
+      if (!validSet || validSet.has(item.slice(HOME_BLOCK_PREFIX.length))) {
+        order.push(item);
+      }
     }
   }
 
@@ -788,6 +894,15 @@ export function normalizeHomeSectionOrder(value: unknown): HomeSectionKey[] {
     }
   }
 
+  if (validBlockIds) {
+    for (const blockId of validBlockIds) {
+      const key = homeBlockOrderKey(blockId);
+      if (!order.includes(key)) {
+        order.push(key);
+      }
+    }
+  }
+
   return order;
 }
 
@@ -795,6 +910,51 @@ export function normalizeHomeSectionOrder(value: unknown): HomeSectionKey[] {
 function rgbChannels(hex: string): string {
   const { r, g, b } = hexToRgb(hex);
   return `${r} ${g} ${b}`;
+}
+
+/**
+ * Compute CSS variable overrides for a custom-colored page canvas or section band.
+ * Returns `undefined` when no valid background color is supplied.
+ */
+export function buildSurfaceStyleVars(
+  bgHex: string | null | undefined,
+  options?: { textColor?: string | null; headingColor?: string | null; includePageSurface?: boolean },
+): Record<string, string> | undefined {
+  const bg = normalizeHexColor(bgHex, '');
+  if (!bg) return undefined;
+  const ink = normalizeHexColor(options?.textColor, '') || bestInkForBackground(bg);
+  const heading = normalizeHexColor(options?.headingColor, '') || ink;
+  const inkRgb = rgbChannels(ink);
+  const headingRgb = rgbChannels(heading);
+  const bgRgb = rgbChannels(bg);
+  const vars: Record<string, string> = {
+    backgroundColor: bg,
+    color: ink,
+    '--color-heading': heading,
+    '--color-heading-rgb': headingRgb,
+    '--color-ink': ink,
+    '--color-ink-rgb': inkRgb,
+    '--color-ink-muted': ink,
+    '--color-ink-muted-rgb': inkRgb,
+    '--color-ink-subtle': ink,
+    '--color-ink-subtle-rgb': inkRgb,
+    '--color-border': ink,
+    '--color-border-rgb': inkRgb,
+  };
+  if (options?.includePageSurface) {
+    const surface = resolveThemeCanvas({ pageTone: 'custom', canvasColor: bg, textColor: options?.textColor ?? '' });
+    vars['--surface-page'] = surface.page;
+    vars['--surface-page-rgb'] = rgbChannels(surface.page);
+    vars['--surface-muted'] = surface.muted;
+    vars['--surface-muted-rgb'] = rgbChannels(surface.muted);
+    vars['--surface-sunken'] = surface.sunken;
+    vars['--surface-sunken-rgb'] = rgbChannels(surface.sunken);
+    vars['--surface-elevated'] = surface.elevated;
+    vars['--surface-elevated-rgb'] = rgbChannels(surface.elevated);
+    vars['--color-border'] = surface.border;
+    vars['--color-border-rgb'] = rgbChannels(surface.border);
+  }
+  return vars;
 }
 
 const HEADING_STYLE_VARIABLES: Record<HeadingStyle, Record<string, string>> = {
@@ -958,17 +1118,18 @@ export function gridColumnsClass(columns: PortfolioGridColumns): string {
 }
 
 export function resolveHomeSectionRenderPlan(home: HomePageContent): {
-  beforeHero: Exclude<HomeSectionKey, 'hero'>[];
-  afterHero: Exclude<HomeSectionKey, 'hero'>[];
+  beforeHero: Exclude<HomeOrderItem, 'hero'>[];
+  afterHero: Exclude<HomeOrderItem, 'hero'>[];
 } {
-  const order = normalizeHomeSectionOrder(home.sectionOrder);
+  const blockIds = (home.blocks ?? []).map((block) => block.id);
+  const order = normalizeHomeSectionOrder(home.sectionOrder, blockIds);
   const heroIndex = order.indexOf('hero');
-  const bodyKeys = order.filter((key): key is Exclude<HomeSectionKey, 'hero'> => key !== 'hero');
+  const bodyKeys = order.filter((key): key is Exclude<HomeOrderItem, 'hero'> => key !== 'hero');
 
   if (heroIndex > 0) {
     return {
-      beforeHero: order.slice(0, heroIndex) as Exclude<HomeSectionKey, 'hero'>[],
-      afterHero: order.slice(heroIndex + 1) as Exclude<HomeSectionKey, 'hero'>[],
+      beforeHero: order.slice(0, heroIndex) as Exclude<HomeOrderItem, 'hero'>[],
+      afterHero: order.slice(heroIndex + 1) as Exclude<HomeOrderItem, 'hero'>[],
     };
   }
   if (home.layoutTemplate === 'gallery-first' && home.featured.showSection) {
@@ -1379,6 +1540,7 @@ export const siteThemeSchema = z.object({
   headerTone: headerToneSchema.default('surface'),
   headerColor: z.preprocess((value) => normalizeHexColor(value, '#ffffff'), z.string()).default('#ffffff'),
   headerTextColor: optionalHexColor,
+  headerActiveColor: optionalHexColor,
   showHeaderTagline: z.boolean().default(false),
   footerLayout: footerLayoutSchema.default('columns'),
   footerTone: footerToneSchema.default('primary'),
@@ -1407,18 +1569,33 @@ export const siteAnnouncementSchema = z.object({
 export const siteFooterSchema = z.object({
   quickLinksHeading: z.string().default('Quick Links'),
   legalHeading: z.string().default('Legal'),
+  showBrandBlock: z.boolean().default(true),
+  showQuickLinks: z.boolean().default(true),
   showLegal: z.boolean().default(true),
   showContactDetails: z.boolean().default(false),
   quickContact: z.object({
     show: z.boolean().default(false),
     heading: z.string().default("Let's chat!"),
     buttonLabel: z.string().default('Send'),
-  }).default({ show: false, heading: "Let's chat!", buttonLabel: 'Send' }),
+    cardColor: optionalHexColor,
+  }).default({ show: false, heading: "Let's chat!", buttonLabel: 'Send', cardColor: '' }),
   extraColumn: z.object({
     show: z.boolean().default(false),
     heading: z.string().default(''),
     bodyHtml: z.string().default(''),
-  }).default({ show: false, heading: '', bodyHtml: '' }),
+    image: optionalImage,
+    imageShape: z.enum(['rounded', 'circle', 'square']).default('rounded'),
+    ctaLabel: z.string().default(''),
+    ctaHref: z.string().default(''),
+  }).default({
+    show: false,
+    heading: '',
+    bodyHtml: '',
+    image: '',
+    imageShape: 'rounded',
+    ctaLabel: '',
+    ctaHref: '',
+  }),
 });
 
 export type SiteTheme = z.infer<typeof siteThemeSchema>;
@@ -1475,6 +1652,7 @@ export const DEFAULT_SITE_THEME: SiteTheme = {
   headerTone: 'surface',
   headerColor: '#ffffff',
   headerTextColor: '',
+  headerActiveColor: '',
   showHeaderTagline: false,
   footerLayout: 'columns',
   footerTone: 'primary',
@@ -1490,9 +1668,10 @@ export const siteIdentitySchema = z.object({
   siteName: z.string().min(1),
   headerName: z.string().default(''),
   logoImage: optionalImage,
-  tagline: z.string(),
-  footerTagline: z.string(),
-  copyrightName: z.string().min(1),
+  logoDisplay: z.enum(['logo-only', 'logo-with-name']).default('logo-only'),
+  tagline: z.string().default(''),
+  footerTagline: z.string().default(''),
+  copyrightName: z.string().default(''),
   navigation: z.preprocess(normalizeNavigation, z.array(navItemSchema)).default(DEFAULT_NAVIGATION),
   theme: siteThemeSchema.default(DEFAULT_SITE_THEME),
   announcement: siteAnnouncementSchema.default(DEFAULT_SITE_ANNOUNCEMENT),
@@ -1500,10 +1679,12 @@ export const siteIdentitySchema = z.object({
   footer: siteFooterSchema.default({
     quickLinksHeading: 'Quick Links',
     legalHeading: 'Legal',
+    showBrandBlock: true,
+    showQuickLinks: true,
     showLegal: true,
     showContactDetails: false,
-    quickContact: { show: false, heading: "Let's chat!", buttonLabel: 'Send' },
-    extraColumn: { show: false, heading: '', bodyHtml: '' },
+    quickContact: { show: false, heading: "Let's chat!", buttonLabel: 'Send', cardColor: '' },
+    extraColumn: { show: false, heading: '', bodyHtml: '', image: '', imageShape: 'rounded', ctaLabel: '', ctaHref: '' },
   }),
 });
 
@@ -1511,20 +1692,221 @@ export const pageListingHeroSchema = z.object({
   height: heroHeightSchema.default('compact'),
 });
 
+export const CUSTOM_BLOCK_SURFACE_VALUES = ['canvas', 'tinted', 'elevated', 'brand', 'custom'] as const;
+export type CustomBlockSurface = (typeof CUSTOM_BLOCK_SURFACE_VALUES)[number];
+
+export const CUSTOM_BLOCK_WIDTH_VALUES = ['narrow', 'standard', 'wide', 'full'] as const;
+export type CustomBlockWidth = (typeof CUSTOM_BLOCK_WIDTH_VALUES)[number];
+
+export const CUSTOM_BLOCK_ALIGN_VALUES = ['left', 'center'] as const;
+export type CustomBlockAlign = (typeof CUSTOM_BLOCK_ALIGN_VALUES)[number];
+
+export const CUSTOM_BLOCK_TYPE_VALUES = [
+  'hero',
+  'text',
+  'split',
+  'gallery',
+  'columns',
+  'quote',
+  'cta',
+  'embed',
+] as const;
+export type CustomPageBlockType = (typeof CUSTOM_BLOCK_TYPE_VALUES)[number];
+
+const customBlockBaseFields = {
+  id: z.string().min(1),
+  surface: z.enum(CUSTOM_BLOCK_SURFACE_VALUES).default('canvas'),
+  customBgColor: optionalHexColor,
+  customTextColor: optionalHexColor,
+  customHeadingColor: optionalHexColor,
+  width: z.enum(CUSTOM_BLOCK_WIDTH_VALUES).default('standard'),
+  align: z.enum(CUSTOM_BLOCK_ALIGN_VALUES).default('left'),
+  textScale: customBlockTextScaleSchema.default('standard'),
+};
+
+const customPageHeroBlockSchema = z.object({
+  ...customBlockBaseFields,
+  type: z.literal('hero'),
+  eyebrow: z.string().default(''),
+  heading: z.string().default(''),
+  subtitle: z.string().default(''),
+  image: optionalImage,
+  imageAlt: z.string().default(''),
+  imagePlacement: z.enum(['background', 'split-left', 'split-right', 'top']).default('background'),
+  imageShape: photoShapeOverrideSchema.default('inherit'),
+  photoFrame: photoFrameOverrideSchema.default('inherit'),
+  height: z.enum(['compact', 'tall']).default('compact'),
+  primaryLabel: z.string().default(''),
+  primaryHref: z.string().default(''),
+  secondaryLabel: z.string().default(''),
+  secondaryHref: z.string().default(''),
+  buttonColor: optionalHexColor,
+});
+
+const customPageTextBlockSchema = z.object({
+  ...customBlockBaseFields,
+  type: z.literal('text'),
+  heading: z.string().default(''),
+  bodyHtml: z.string().default(''),
+});
+
+const customPageSplitBlockSchema = z.object({
+  ...customBlockBaseFields,
+  type: z.literal('split'),
+  mediaSide: z.enum(['left', 'right']).default('left'),
+  image: optionalImage,
+  imageAlt: z.string().default(''),
+  imageAspect: z.enum(['auto', 'square', 'portrait', 'landscape']).default('auto'),
+  imageShape: photoShapeOverrideSchema.default('inherit'),
+  photoFrame: photoFrameOverrideSchema.default('inherit'),
+  eyebrow: z.string().default(''),
+  heading: z.string().default(''),
+  bodyHtml: z.string().default(''),
+  ctaLabel: z.string().default(''),
+  ctaHref: z.string().default(''),
+  cardBgColor: optionalHexColor,
+  buttonColor: optionalHexColor,
+});
+
+const customPageGalleryImageSchema = z.object({
+  url: z.string().min(1),
+  alt: z.string().default(''),
+  caption: z.string().default(''),
+  shape: photoShapeOverrideSchema.default('inherit'),
+  frame: photoFrameOverrideSchema.default('inherit'),
+  aspect: photoAspectOverrideSchema.default('inherit'),
+});
+
+const customPageGalleryBlockSchema = z.object({
+  ...customBlockBaseFields,
+  type: z.literal('gallery'),
+  heading: z.string().default(''),
+  intro: z.string().default(''),
+  images: z.array(customPageGalleryImageSchema).default([]),
+  layout: z.enum(['grid', 'masonry', 'strip']).default('grid'),
+  columns: z.union([z.literal(2), z.literal(3), z.literal(4)]).default(3),
+  aspect: z.enum(['square', 'portrait', 'landscape', 'natural']).default('square'),
+  imageShape: photoShapeOverrideSchema.default('inherit'),
+  photoFrame: photoFrameOverrideSchema.default('inherit'),
+  ctaLabel: z.string().default(''),
+  ctaHref: z.string().default(''),
+  buttonColor: optionalHexColor,
+});
+
+const customPageColumnItemSchema = z.object({
+  id: z.string().min(1),
+  image: optionalImage,
+  imageAlt: z.string().default(''),
+  imageShape: photoShapeOverrideSchema.default('inherit'),
+  photoFrame: photoFrameOverrideSchema.default('inherit'),
+  title: z.string().default(''),
+  bodyHtml: z.string().default(''),
+  linkLabel: z.string().default(''),
+  linkHref: z.string().default(''),
+});
+
+const customPageColumnsBlockSchema = z.object({
+  ...customBlockBaseFields,
+  type: z.literal('columns'),
+  heading: z.string().default(''),
+  intro: z.string().default(''),
+  columns: z.union([z.literal(2), z.literal(3)]).default(3),
+  cardChrome: z.enum(['inherit', 'framed', 'open']).default('inherit'),
+  imageShape: photoShapeOverrideSchema.default('inherit'),
+  photoFrame: photoFrameOverrideSchema.default('inherit'),
+  items: z.array(customPageColumnItemSchema).default([]),
+});
+
+const customPageQuoteBlockSchema = z.object({
+  ...customBlockBaseFields,
+  type: z.literal('quote'),
+  quote: z.string().default(''),
+  attribution: z.string().default(''),
+  role: z.string().default(''),
+});
+
+const customPageCtaBlockSchema = z.object({
+  ...customBlockBaseFields,
+  type: z.literal('cta'),
+  heading: z.string().default(''),
+  body: z.string().default(''),
+  primaryLabel: z.string().default(''),
+  primaryHref: z.string().default(''),
+  secondaryLabel: z.string().default(''),
+  secondaryHref: z.string().default(''),
+  buttonColor: optionalHexColor,
+});
+
+const customPageEmbedBlockSchema = z.object({
+  ...customBlockBaseFields,
+  type: z.literal('embed'),
+  module: z.enum(['shop-grid', 'portfolio-grid', 'newsletter', 'contact-form', 'marquee', 'divider']).default('divider'),
+  heading: z.string().default(''),
+  intro: z.string().default(''),
+  category: z.string().default(''),
+  columns: z.union([z.literal(2), z.literal(3), z.literal(4)]).default(3),
+  limit: z.number().int().min(1).max(24).default(6),
+  buttonLabel: z.string().default(''),
+  subject: z.string().default(''),
+  marqueeText: z.string().default(''),
+  marqueeSeparator: z.string().default('✦'),
+  marqueeSize: announcementSizeSchema.default('compact'),
+  marqueeStyle: announcementStyleSchema.default('marquee'),
+  linkHref: z.string().default(''),
+  linkLabel: z.string().default(''),
+  dividerStyle: z.enum(['space', 'line', 'bold-rule', 'wave', 'scallop']).default('line'),
+  dividerColor: optionalHexColor,
+  dividerBottomColor: optionalHexColor,
+});
+
+export const customPageBlockSchema = z.discriminatedUnion('type', [
+  customPageHeroBlockSchema,
+  customPageTextBlockSchema,
+  customPageSplitBlockSchema,
+  customPageGalleryBlockSchema,
+  customPageColumnsBlockSchema,
+  customPageQuoteBlockSchema,
+  customPageCtaBlockSchema,
+  customPageEmbedBlockSchema,
+]);
+
+export type CustomPageBlock = z.infer<typeof customPageBlockSchema>;
+export type CustomPageHeroBlock = z.infer<typeof customPageHeroBlockSchema>;
+export type CustomPageTextBlock = z.infer<typeof customPageTextBlockSchema>;
+export type CustomPageSplitBlock = z.infer<typeof customPageSplitBlockSchema>;
+export type CustomPageGalleryBlock = z.infer<typeof customPageGalleryBlockSchema>;
+export type CustomPageColumnsBlock = z.infer<typeof customPageColumnsBlockSchema>;
+export type CustomPageQuoteBlock = z.infer<typeof customPageQuoteBlockSchema>;
+export type CustomPageCtaBlock = z.infer<typeof customPageCtaBlockSchema>;
+export type CustomPageEmbedBlock = z.infer<typeof customPageEmbedBlockSchema>;
+
+const homeOrderItemSchema = z.custom<HomeOrderItem>(
+  (value) => isHomeSectionKey(value) || isHomeBlockOrderKey(value),
+  'Invalid home section key',
+);
+
 export const homePageSchema = z.object({
+  canvasColor: optionalHexColor,
   layoutTemplate: homeLayoutTemplateSchema.default('classic'),
-  sectionOrder: z.preprocess(normalizeHomeSectionOrder, z.array(z.enum(HOME_SECTION_KEYS))).default([...HOME_SECTION_KEYS]),
+  sectionOrder: z.preprocess((value) => normalizeHomeSectionOrder(value), z.array(homeOrderItemSchema)).default([...HOME_SECTION_KEYS]),
+  blocks: z.array(customPageBlockSchema).default([]),
   hero: z.object({
     showSection: z.boolean().default(true),
     surface: heroSurfaceSchema.default('tinted'),
+    backgroundColor: optionalHexColor,
+    textColor: optionalHexColor,
     align: cardAlignSchema.default('center'),
     titleLine1: z.string().default(''),
-    titleLine2: z.string(),
-    subtitle: z.string(),
-    ctaShop: z.string().min(1),
-    ctaPortfolio: z.string().min(1),
-    ctaContact: z.string().min(1),
+    titleLine2: z.string().default(''),
+    subtitle: z.string().default(''),
+    ctaShop: z.string().default(''),
+    ctaPortfolio: z.string().default(''),
+    ctaContact: z.string().default(''),
     portraitImage: optionalImage,
+    stripImages: z.array(z.string()).max(4).default([]),
+    stripGapColor: optionalHexColor,
+    imageShape: photoShapeOverrideSchema.default('inherit'),
+    photoFrame: photoFrameOverrideSchema.default('inherit'),
     height: heroHeightSchema.default('compact'),
     imagePlacement: heroImagePlacementSchema.default('inline'),
     imageFocus: heroImageFocusSchema.default('upper'),
@@ -1532,40 +1914,54 @@ export const homePageSchema = z.object({
     showSecondaryCtas: z.boolean().default(false),
   }),
   featured: z.object({
-    title: z.string().min(1),
-    description: z.string(),
-    cta: z.string().min(1),
-    emptyMessage: z.string(),
+    title: z.string().default(''),
+    description: z.string().default(''),
+    cta: z.string().default(''),
+    emptyMessage: z.string().default(''),
     showDescriptions: z.boolean().default(false),
     showSection: z.boolean().default(true),
+    backgroundColor: optionalHexColor,
+    textColor: optionalHexColor,
     source: featuredSourceSchema.default('portfolio'),
     selectionMode: featuredSelectionModeSchema.default('featured_flag'),
     manualSlugs: z.array(z.string()).default([]),
     limit: z.number().int().min(1).max(12).default(3),
     columns: portfolioGridColumnsSchema.default('3'),
+    thumbAspect: photoAspectOverrideSchema.default('inherit'),
+    imageFit: photoFitOverrideSchema.default('inherit'),
+    imageShape: photoShapeOverrideSchema.default('inherit'),
+    photoFrame: photoFrameOverrideSchema.default('inherit'),
   }),
   about: z.object({
-    title: z.string().min(1),
-    paragraph1: z.string(),
-    paragraph2: z.string(),
-    cta: z.string().min(1),
+    title: z.string().default(''),
+    paragraph1: z.string().default(''),
+    paragraph2: z.string().default(''),
+    cta: z.string().default(''),
     studioImage: optionalImage,
+    imageShape: photoShapeOverrideSchema.default('inherit'),
+    photoFrame: photoFrameOverrideSchema.default('inherit'),
     showSection: z.boolean().default(false),
+    backgroundColor: optionalHexColor,
+    textColor: optionalHexColor,
   }),
   blog: z.object({
-    title: z.string().min(1),
-    description: z.string(),
-    cta: z.string().min(1),
-    emptyMessage: z.string(),
+    title: z.string().default(''),
+    description: z.string().default(''),
+    cta: z.string().default(''),
+    emptyMessage: z.string().default(''),
     showSection: z.boolean().default(false),
+    backgroundColor: optionalHexColor,
+    textColor: optionalHexColor,
   }),
   newsletter: z.object({
-    title: z.string().min(1),
-    description: z.string(),
+    title: z.string().default(''),
+    description: z.string().default(''),
     placeholder: z.string().default('Enter your email'),
     buttonLabel: z.string().default('Subscribe'),
-    disclaimer: z.string().default('No spam, unsubscribe at any time.'),
+    disclaimer: z.string().default(''),
     showSection: z.boolean().default(true),
+    backgroundColor: optionalHexColor,
+    textColor: optionalHexColor,
   }),
 });
 
@@ -1583,36 +1979,41 @@ function clearLegacyInstructionalCopy(value: unknown, legacy: Set<string>): unkn
 }
 
 export const bioPageSchema = z.object({
+  canvasColor: optionalHexColor,
   sectionOrder: z.preprocess(normalizeBioSectionOrder, z.array(z.enum(BIO_SECTION_KEYS))).default([...BIO_SECTION_KEYS]),
   hero: z.object({
-    title: z.string().min(1),
+    title: z.string().default(''),
     subtitle: z.preprocess(
       (value) => clearLegacyInstructionalCopy(value, LEGACY_INSTRUCTIONAL_BIO_SUBTITLES),
       z.string().default(''),
     ),
+    headerAlign: cardAlignSchema.default('center'),
+    height: heroHeightSchema.default('compact'),
     portraitImage: optionalImage,
     portraitImageAlt: z.string().default(''),
-    ctaPortfolio: z.string().default('View Portfolio'),
-    ctaContact: z.string().default('Get in Touch'),
+    imageShape: photoShapeOverrideSchema.default('inherit'),
+    photoFrame: photoFrameOverrideSchema.default('inherit'),
+    ctaPortfolio: z.string().default(''),
+    ctaContact: z.string().default(''),
   }),
-  statementTitle: z.string().min(1).default('Artist Statement'),
-  backgroundTitle: z.string().min(1).default('Your path'),
-  achievementsTitle: z.string().min(1).default('Shows & recognition'),
-  studioTitle: z.string().min(1).default('How I work'),
-  collectionsTitle: z.string().min(1).default('Collections & press'),
-  artistStatementHtml: z.string(),
-  backgroundHtml: z.string(),
-  achievementsHtml: z.string(),
-  studioPracticeHtml: z.string(),
-  collectionsHtml: z.string(),
+  statementTitle: z.string().default(''),
+  backgroundTitle: z.string().default(''),
+  achievementsTitle: z.string().default(''),
+  studioTitle: z.string().default(''),
+  collectionsTitle: z.string().default(''),
+  artistStatementHtml: z.string().default(''),
+  backgroundHtml: z.string().default(''),
+  achievementsHtml: z.string().default(''),
+  studioPracticeHtml: z.string().default(''),
+  collectionsHtml: z.string().default(''),
   studioImage: optionalImage,
   studioImageAlt: z.string().default(''),
   cta: z.object({
-    title: z.string().min(1),
-    subtitle: z.string(),
-    portfolioLabel: z.string().default('Explore Portfolio'),
-    shopLabel: z.string().default('Available Works'),
-    contactLabel: z.string().default('Contact'),
+    title: z.string().default(''),
+    subtitle: z.string().default(''),
+    portfolioLabel: z.string().default(''),
+    shopLabel: z.string().default(''),
+    contactLabel: z.string().default(''),
   }),
   showStatement: z.boolean().default(true),
   showBackground: z.boolean().default(false),
@@ -1623,19 +2024,22 @@ export const bioPageSchema = z.object({
 });
 
 export const contactPageSchema = z.object({
+  canvasColor: optionalHexColor,
   header: z.object({
-    title: z.string().min(1),
-    subtitle: z.string(),
+    title: z.string().default(''),
+    subtitle: z.string().default(''),
+    align: cardAlignSchema.default('center'),
+    height: heroHeightSchema.default('compact'),
   }),
   form: z.object({
-    title: z.string().min(1),
-    successMessage: z.string(),
-    inquiryLabel: z.string().min(1).default('Type of Inquiry'),
-    nameLabel: z.string().min(1).default('Name'),
-    emailLabel: z.string().min(1).default('Email'),
-    subjectLabel: z.string().min(1).default('Subject'),
-    messageLabel: z.string().min(1).default('Message'),
-    submitLabel: z.string().min(1).default('Send Message'),
+    title: z.string().default(''),
+    successMessage: z.string().default(''),
+    inquiryLabel: z.string().default('Type of Inquiry'),
+    nameLabel: z.string().default('Name'),
+    emailLabel: z.string().default('Email'),
+    subjectLabel: z.string().default('Subject'),
+    messageLabel: z.string().default('Message'),
+    submitLabel: z.string().default('Send Message'),
     namePlaceholder: z.string().default('Your full name'),
     emailPlaceholder: z.string().default('your@email.com'),
     subjectPlaceholder: z.string().default("What's this about?"),
@@ -1643,22 +2047,23 @@ export const contactPageSchema = z.object({
     inquiryTypes: z.preprocess(normalizeInquiryTypes, z.array(inquiryTypeSchema)).default(DEFAULT_CONTACT_INQUIRY_TYPES),
   }),
   sidebar: z.object({
-    connectTitle: z.string().min(1),
-    connectText: z.string(),
-    location: z.string(),
-    instagramHandle: z.string(),
-    contactInfoTitle: z.string().min(1).default('Contact Information'),
-    responseTimeTitle: z.string().min(1).default('Response Time'),
-    commissionTitle: z.string().min(1).default('Commission Work'),
-    responseTimeHtml: z.string(),
-    commissionHtml: z.string(),
+    connectTitle: z.string().default(''),
+    connectText: z.string().default(''),
+    location: z.string().default(''),
+    instagramHandle: z.string().default(''),
+    contactInfoTitle: z.string().default('Contact Information'),
+    responseTimeTitle: z.string().default('Response Time'),
+    commissionTitle: z.string().default('Commission Work'),
+    responseTimeHtml: z.string().default(''),
+    commissionHtml: z.string().default(''),
   }),
   portraitImage: optionalImage,
 });
 
 export const listingPageSchema = z.object({
-  title: z.string().min(1),
-  subtitle: z.string(),
+  title: z.string().default(''),
+  subtitle: z.string().default(''),
+  canvasColor: optionalHexColor,
   hero: pageListingHeroSchema.default({ height: 'compact' }),
 });
 
@@ -1881,16 +2286,6 @@ export function mergePortfolioCategoriesFromTags(
   return next;
 }
 
-/** Common first-day category starters — labels only; keys derive from normalizePortfolioCategoryKey. */
-export const PORTFOLIO_CATEGORY_STARTERS = [
-  'Paintings',
-  'Works on paper',
-  'Sculpture',
-  'Photography',
-  'Digital',
-  'Commissions',
-] as const;
-
 function humanizeCategoryLabel(value: string): string {
   const parts: string[] = [];
   let current = '';
@@ -1917,6 +2312,8 @@ const DEFAULT_PORTFOLIO_LAYOUT = {
   masonry: false,
   imageFit: 'cover' as const,
   thumbAspect: 'square' as const,
+  imageShape: 'inherit' as const,
+  photoFrame: 'inherit' as const,
   showFeaturedBadge: true,
   showSoldBadge: false,
   showMeta: true,
@@ -2116,6 +2513,8 @@ export const portfolioPageSchema = listingPageSchema.extend({
     masonry: z.boolean().default(false),
     imageFit: portfolioImageFitSchema.default('cover'),
     thumbAspect: portfolioThumbAspectSchema.default('square'),
+    imageShape: photoShapeOverrideSchema.default('inherit'),
+    photoFrame: photoFrameOverrideSchema.default('inherit'),
     showFeaturedBadge: z.boolean().default(true),
     showSoldBadge: z.boolean().default(false),
     showMeta: z.boolean().default(true),
@@ -2133,9 +2532,12 @@ const DEFAULT_SHOP_LAYOUT = {
   filterStyle: 'sidebar' as const,
   headerAlign: 'center' as const,
   showSearch: true,
+  showCount: true,
   showSort: true,
   thumbAspect: 'square' as const,
   imageFit: 'cover' as const,
+  imageShape: 'inherit' as const,
+  photoFrame: 'inherit' as const,
   showCardMeta: true,
   showCardDescription: true,
   showCardQuickActions: true,
@@ -2153,9 +2555,12 @@ export const shopPageSchema = listingPageSchema.extend({
     filterStyle: shopFilterStyleSchema.default('sidebar'),
     headerAlign: cardAlignSchema.default('center'),
     showSearch: z.boolean().default(true),
+    showCount: z.boolean().default(true),
     showSort: z.boolean().default(true),
     thumbAspect: portfolioThumbAspectSchema.default('square'),
     imageFit: portfolioImageFitSchema.default('cover'),
+    imageShape: photoShapeOverrideSchema.default('inherit'),
+    photoFrame: photoFrameOverrideSchema.default('inherit'),
     showCardMeta: z.boolean().default(true),
     showCardDescription: z.boolean().default(true),
     showCardQuickActions: z.boolean().default(true),
@@ -2218,6 +2623,7 @@ export const updatesFeedLayoutSchema = z.enum(['timeline', 'grid']);
 export const orderProgressPostModeSchema = z.enum(['off', 'draft', 'publish']);
 
 export const blogPageSchema = listingPageSchema.extend({
+  headerAlign: cardAlignSchema.default('center'),
   subscribeLabel: z.string().default('Subscribe for Updates'),
   showSubscribe: z.boolean().default(true),
   showRss: z.boolean().default(false),
@@ -2301,165 +2707,6 @@ export function updatesFeedCopy(blog: BlogPageContent): UpdatesFeedCopy {
   return Object.fromEntries(UPDATES_FEED_COPY_KEYS.map((key) => [key, blog[key]])) as UpdatesFeedCopy;
 }
 
-export const CUSTOM_BLOCK_SURFACE_VALUES = ['canvas', 'tinted', 'elevated', 'brand', 'custom'] as const;
-export type CustomBlockSurface = (typeof CUSTOM_BLOCK_SURFACE_VALUES)[number];
-
-export const CUSTOM_BLOCK_WIDTH_VALUES = ['narrow', 'standard', 'wide', 'full'] as const;
-export type CustomBlockWidth = (typeof CUSTOM_BLOCK_WIDTH_VALUES)[number];
-
-export const CUSTOM_BLOCK_ALIGN_VALUES = ['left', 'center'] as const;
-export type CustomBlockAlign = (typeof CUSTOM_BLOCK_ALIGN_VALUES)[number];
-
-export const CUSTOM_BLOCK_TYPE_VALUES = [
-  'hero',
-  'text',
-  'split',
-  'gallery',
-  'columns',
-  'quote',
-  'cta',
-  'embed',
-] as const;
-export type CustomPageBlockType = (typeof CUSTOM_BLOCK_TYPE_VALUES)[number];
-
-const customBlockBaseFields = {
-  id: z.string().min(1),
-  surface: z.enum(CUSTOM_BLOCK_SURFACE_VALUES).default('canvas'),
-  customBgColor: optionalHexColor,
-  width: z.enum(CUSTOM_BLOCK_WIDTH_VALUES).default('standard'),
-  align: z.enum(CUSTOM_BLOCK_ALIGN_VALUES).default('left'),
-};
-
-const customPageHeroBlockSchema = z.object({
-  ...customBlockBaseFields,
-  type: z.literal('hero'),
-  eyebrow: z.string().default(''),
-  heading: z.string().default(''),
-  subtitle: z.string().default(''),
-  image: optionalImage,
-  imageAlt: z.string().default(''),
-  imagePlacement: z.enum(['background', 'split-left', 'split-right', 'top']).default('background'),
-  height: z.enum(['compact', 'tall']).default('compact'),
-  primaryLabel: z.string().default(''),
-  primaryHref: z.string().default(''),
-  secondaryLabel: z.string().default(''),
-  secondaryHref: z.string().default(''),
-});
-
-const customPageTextBlockSchema = z.object({
-  ...customBlockBaseFields,
-  type: z.literal('text'),
-  heading: z.string().default(''),
-  bodyHtml: z.string().default(''),
-});
-
-const customPageSplitBlockSchema = z.object({
-  ...customBlockBaseFields,
-  type: z.literal('split'),
-  mediaSide: z.enum(['left', 'right']).default('left'),
-  image: optionalImage,
-  imageAlt: z.string().default(''),
-  imageAspect: z.enum(['auto', 'square', 'portrait', 'landscape']).default('auto'),
-  imageShape: z.enum(['inherit', 'square', 'rounded', 'pill', 'arch']).default('inherit'),
-  eyebrow: z.string().default(''),
-  heading: z.string().default(''),
-  bodyHtml: z.string().default(''),
-  ctaLabel: z.string().default(''),
-  ctaHref: z.string().default(''),
-});
-
-const customPageGalleryImageSchema = z.object({
-  url: z.string().min(1),
-  alt: z.string().default(''),
-  caption: z.string().default(''),
-});
-
-const customPageGalleryBlockSchema = z.object({
-  ...customBlockBaseFields,
-  type: z.literal('gallery'),
-  heading: z.string().default(''),
-  intro: z.string().default(''),
-  images: z.array(customPageGalleryImageSchema).default([]),
-  layout: z.enum(['grid', 'masonry', 'strip']).default('grid'),
-  columns: z.union([z.literal(2), z.literal(3), z.literal(4)]).default(3),
-  aspect: z.enum(['square', 'portrait', 'landscape', 'natural']).default('square'),
-});
-
-const customPageColumnItemSchema = z.object({
-  id: z.string().min(1),
-  image: optionalImage,
-  imageAlt: z.string().default(''),
-  title: z.string().default(''),
-  bodyHtml: z.string().default(''),
-  linkLabel: z.string().default(''),
-  linkHref: z.string().default(''),
-});
-
-const customPageColumnsBlockSchema = z.object({
-  ...customBlockBaseFields,
-  type: z.literal('columns'),
-  heading: z.string().default(''),
-  intro: z.string().default(''),
-  columns: z.union([z.literal(2), z.literal(3)]).default(3),
-  cardChrome: z.enum(['inherit', 'framed', 'open']).default('inherit'),
-  items: z.array(customPageColumnItemSchema).default([]),
-});
-
-const customPageQuoteBlockSchema = z.object({
-  ...customBlockBaseFields,
-  type: z.literal('quote'),
-  quote: z.string().default(''),
-  attribution: z.string().default(''),
-  role: z.string().default(''),
-});
-
-const customPageCtaBlockSchema = z.object({
-  ...customBlockBaseFields,
-  type: z.literal('cta'),
-  heading: z.string().default(''),
-  body: z.string().default(''),
-  primaryLabel: z.string().default(''),
-  primaryHref: z.string().default(''),
-  secondaryLabel: z.string().default(''),
-  secondaryHref: z.string().default(''),
-});
-
-const customPageEmbedBlockSchema = z.object({
-  ...customBlockBaseFields,
-  type: z.literal('embed'),
-  module: z.enum(['shop-grid', 'portfolio-grid', 'newsletter', 'contact-form', 'divider']).default('divider'),
-  heading: z.string().default(''),
-  intro: z.string().default(''),
-  category: z.string().default(''),
-  columns: z.union([z.literal(2), z.literal(3), z.literal(4)]).default(3),
-  limit: z.number().int().min(1).max(24).default(6),
-  buttonLabel: z.string().default(''),
-  subject: z.string().default(''),
-  dividerStyle: z.enum(['space', 'line', 'bold-rule', 'wave', 'scallop']).default('line'),
-  dividerColor: optionalHexColor,
-});
-
-export const customPageBlockSchema = z.discriminatedUnion('type', [
-  customPageHeroBlockSchema,
-  customPageTextBlockSchema,
-  customPageSplitBlockSchema,
-  customPageGalleryBlockSchema,
-  customPageColumnsBlockSchema,
-  customPageQuoteBlockSchema,
-  customPageCtaBlockSchema,
-  customPageEmbedBlockSchema,
-]);
-
-export type CustomPageBlock = z.infer<typeof customPageBlockSchema>;
-export type CustomPageHeroBlock = z.infer<typeof customPageHeroBlockSchema>;
-export type CustomPageTextBlock = z.infer<typeof customPageTextBlockSchema>;
-export type CustomPageSplitBlock = z.infer<typeof customPageSplitBlockSchema>;
-export type CustomPageGalleryBlock = z.infer<typeof customPageGalleryBlockSchema>;
-export type CustomPageColumnsBlock = z.infer<typeof customPageColumnsBlockSchema>;
-export type CustomPageQuoteBlock = z.infer<typeof customPageQuoteBlockSchema>;
-export type CustomPageCtaBlock = z.infer<typeof customPageCtaBlockSchema>;
-export type CustomPageEmbedBlock = z.infer<typeof customPageEmbedBlockSchema>;
-
 export const customPageSchema = z.object({
   id: z.string().min(1),
   title: z.string().min(1).default('Untitled page'),
@@ -2542,19 +2789,25 @@ export function createCustomPageBlock(type: CustomPageBlockType): CustomPageBloc
         type: 'hero',
         surface: 'tinted',
         customBgColor: '',
+        customTextColor: '',
+        customHeadingColor: '',
         width: 'full',
         align: 'center',
+        textScale: 'standard',
         eyebrow: '',
-        heading: 'Headline for this page',
-        subtitle: 'Introduce what visitors will find here.',
+        heading: '',
+        subtitle: '',
         image: '',
         imageAlt: '',
         imagePlacement: 'background',
+        imageShape: 'inherit',
+        photoFrame: 'inherit',
         height: 'compact',
         primaryLabel: '',
         primaryHref: '',
         secondaryLabel: '',
         secondaryHref: '',
+        buttonColor: '',
       };
     case 'text':
       return {
@@ -2562,10 +2815,13 @@ export function createCustomPageBlock(type: CustomPageBlockType): CustomPageBloc
         type: 'text',
         surface: 'canvas',
         customBgColor: '',
+        customTextColor: '',
+        customHeadingColor: '',
         width: 'narrow',
         align: 'left',
+        textScale: 'standard',
         heading: '',
-        bodyHtml: '<p>Write your story, details, pricing, or notes here.</p>',
+        bodyHtml: '',
       };
     case 'split':
       return {
@@ -2573,18 +2829,24 @@ export function createCustomPageBlock(type: CustomPageBlockType): CustomPageBloc
         type: 'split',
         surface: 'canvas',
         customBgColor: '',
+        customTextColor: '',
+        customHeadingColor: '',
         width: 'standard',
         align: 'left',
+        textScale: 'standard',
         mediaSide: 'left',
         image: '',
         imageAlt: '',
         imageAspect: 'auto',
         imageShape: 'inherit',
+        photoFrame: 'inherit',
         eyebrow: '',
-        heading: 'Feature heading',
-        bodyHtml: '<p>Pair an artwork or studio photo with supporting text and an optional button.</p>',
+        heading: '',
+        bodyHtml: '',
         ctaLabel: '',
         ctaHref: '',
+        cardBgColor: '',
+        buttonColor: '',
       };
     case 'gallery':
       return {
@@ -2592,14 +2854,22 @@ export function createCustomPageBlock(type: CustomPageBlockType): CustomPageBloc
         type: 'gallery',
         surface: 'canvas',
         customBgColor: '',
+        customTextColor: '',
+        customHeadingColor: '',
         width: 'wide',
         align: 'left',
-        heading: 'Gallery',
+        textScale: 'standard',
+        heading: '',
         intro: '',
         images: [],
         layout: 'grid',
         columns: 3,
         aspect: 'square',
+        imageShape: 'inherit',
+        photoFrame: 'inherit',
+        ctaLabel: '',
+        ctaHref: '',
+        buttonColor: '',
       };
     case 'columns':
       return {
@@ -2607,16 +2877,20 @@ export function createCustomPageBlock(type: CustomPageBlockType): CustomPageBloc
         type: 'columns',
         surface: 'tinted',
         customBgColor: '',
+        customTextColor: '',
+        customHeadingColor: '',
         width: 'standard',
         align: 'left',
-        heading: 'Highlights',
+        textScale: 'standard',
+        heading: '',
         intro: '',
         columns: 3,
         cardChrome: 'inherit',
+        imageShape: 'inherit',
+        photoFrame: 'inherit',
         items: [
-          { id: makeShortId('col'), image: '', imageAlt: '', title: 'Step or item one', bodyHtml: '<p>Add a short description.</p>', linkLabel: '', linkHref: '' },
-          { id: makeShortId('col'), image: '', imageAlt: '', title: 'Step or item two', bodyHtml: '<p>Add a short description.</p>', linkLabel: '', linkHref: '' },
-          { id: makeShortId('col'), image: '', imageAlt: '', title: 'Step or item three', bodyHtml: '<p>Add a short description.</p>', linkLabel: '', linkHref: '' },
+          { id: makeShortId('col'), image: '', imageAlt: '', imageShape: 'inherit', photoFrame: 'inherit', title: '', bodyHtml: '', linkLabel: '', linkHref: '' },
+          { id: makeShortId('col'), image: '', imageAlt: '', imageShape: 'inherit', photoFrame: 'inherit', title: '', bodyHtml: '', linkLabel: '', linkHref: '' },
         ],
       };
     case 'quote':
@@ -2625,9 +2899,12 @@ export function createCustomPageBlock(type: CustomPageBlockType): CustomPageBloc
         type: 'quote',
         surface: 'tinted',
         customBgColor: '',
+        customTextColor: '',
+        customHeadingColor: '',
         width: 'narrow',
         align: 'center',
-        quote: 'Add a collector testimonial, press quote, or studio note.',
+        textScale: 'standard',
+        quote: '',
         attribution: '',
         role: '',
       };
@@ -2637,14 +2914,18 @@ export function createCustomPageBlock(type: CustomPageBlockType): CustomPageBloc
         type: 'cta',
         surface: 'brand',
         customBgColor: '',
+        customTextColor: '',
+        customHeadingColor: '',
         width: 'standard',
         align: 'center',
-        heading: 'Ready to get started?',
-        body: 'Point visitors toward your shop, portfolio, or contact form.',
-        primaryLabel: 'Get in touch',
-        primaryHref: '/contact',
+        textScale: 'standard',
+        heading: '',
+        body: '',
+        primaryLabel: '',
+        primaryHref: '',
         secondaryLabel: '',
         secondaryHref: '',
+        buttonColor: '',
       };
     case 'embed':
       return {
@@ -2652,18 +2933,28 @@ export function createCustomPageBlock(type: CustomPageBlockType): CustomPageBloc
         type: 'embed',
         surface: 'canvas',
         customBgColor: '',
+        customTextColor: '',
+        customHeadingColor: '',
         width: 'standard',
         align: 'left',
+        textScale: 'standard',
         module: 'shop-grid',
-        heading: 'Selected works',
+        heading: '',
         intro: '',
         category: '',
         columns: 3,
         limit: 6,
         buttonLabel: '',
         subject: '',
+        marqueeText: '',
+        marqueeSeparator: '✦',
+        marqueeSize: 'compact',
+        marqueeStyle: 'marquee',
+        linkHref: '',
+        linkLabel: '',
         dividerStyle: 'line',
         dividerColor: '',
+        dividerBottomColor: '',
       };
   }
 }
@@ -2931,21 +3222,24 @@ export function homeHeroCtas(home: HomePageContent): Array<{ key: HeroCtaKey; hr
   const primary = home.hero.primaryCta;
   const ordered = [primary, ...keys.filter((key) => key !== primary)];
   const visible = home.hero.showSecondaryCtas ? ordered : [primary];
-  return visible.map((key, index) => ({
-    key,
-    href: HERO_CTA_HREFS[key],
-    label: labels[key],
-    variant: index === 0 ? 'primary' : 'secondary',
-  }));
+  return visible
+    .filter((key) => labels[key].trim().length > 0)
+    .map((key, index) => ({
+      key,
+      href: HERO_CTA_HREFS[key],
+      label: labels[key],
+      variant: index === 0 ? 'primary' : 'secondary',
+    }));
 }
 
 export const DEFAULT_SITE_IDENTITY: SiteIdentityContent = {
-  siteName: 'Michal Elena',
+  siteName: 'Artist Studio',
   headerName: '',
   logoImage: '',
-  tagline: 'created to create',
-  footerTagline: 'From the studio in Milwaukee.',
-  copyrightName: 'Michal Elena',
+  logoDisplay: 'logo-only',
+  tagline: '',
+  footerTagline: '',
+  copyrightName: 'Artist Studio',
   navigation: DEFAULT_NAVIGATION,
   theme: DEFAULT_SITE_THEME,
   announcement: DEFAULT_SITE_ANNOUNCEMENT,
@@ -2953,10 +3247,12 @@ export const DEFAULT_SITE_IDENTITY: SiteIdentityContent = {
   footer: {
     quickLinksHeading: 'Quick Links',
     legalHeading: 'Legal',
+    showBrandBlock: true,
+    showQuickLinks: true,
     showLegal: true,
     showContactDetails: false,
-    quickContact: { show: false, heading: "Let's chat!", buttonLabel: 'Send' },
-    extraColumn: { show: false, heading: '', bodyHtml: '' },
+    quickContact: { show: false, heading: "Let's chat!", buttonLabel: 'Send', cardColor: '' },
+    extraColumn: { show: false, heading: '', bodyHtml: '', image: '', imageShape: 'rounded', ctaLabel: '', ctaHref: '' },
   },
 };
 
@@ -2964,19 +3260,27 @@ export const DEFAULT_SITE_IDENTITY: SiteIdentityContent = {
 export const QUIET_SHOP_CATALOG_LIMIT = 12;
 
 export const DEFAULT_HOME_PAGE: HomePageContent = {
+  canvasColor: '',
   layoutTemplate: 'classic',
   sectionOrder: [...HOME_SECTION_KEYS],
+  blocks: [],
   hero: {
     showSection: true,
     surface: 'tinted',
+    backgroundColor: '',
+    textColor: '',
     align: 'center',
-    titleLine1: 'created to',
-    titleLine2: 'create',
-    subtitle: 'Paintings, drawings, and handmade prints from Milwaukee.',
+    titleLine1: 'Original Art',
+    titleLine2: '',
+    subtitle: '',
     ctaShop: 'Shop',
     ctaPortfolio: 'View Portfolio',
     ctaContact: 'Get in Touch',
     portraitImage: '',
+    stripImages: [],
+    stripGapColor: '',
+    imageShape: 'inherit',
+    photoFrame: 'inherit',
     height: 'compact',
     imagePlacement: 'inline',
     imageFocus: 'upper',
@@ -2985,58 +3289,77 @@ export const DEFAULT_HOME_PAGE: HomePageContent = {
   },
   featured: {
     title: 'Featured Works',
-    description: 'Recent pieces from the studio.',
+    description: '',
     cta: 'View Full Portfolio →',
     emptyMessage: 'Featured artworks coming soon...',
     showDescriptions: false,
     showSection: true,
+    backgroundColor: '',
+    textColor: '',
     source: 'portfolio',
     selectionMode: 'featured_flag',
     manualSlugs: [],
     limit: 3,
     columns: '3',
+    thumbAspect: 'inherit',
+    imageFit: 'inherit',
+    imageShape: 'inherit',
+    photoFrame: 'inherit',
   },
   about: {
     title: 'About the Artist',
-    paragraph1: 'I make art to explore ideas: color, texture, memory, and the feeling of a place.',
-    paragraph2: 'Working in acrylic, watercolor, and digital illustration from Milwaukee, I treat the studio like a journal and always find my way back to the work.',
+    paragraph1: '',
+    paragraph2: '',
     cta: 'Get in Touch',
     studioImage: '',
+    imageShape: 'inherit',
+    photoFrame: 'inherit',
     showSection: false,
+    backgroundColor: '',
+    textColor: '',
   },
   blog: {
     title: 'Latest updates',
-    description: 'Studio notes, photos, short videos, and journal posts from the making of the work.',
+    description: '',
     cta: 'See all updates →',
     emptyMessage: 'Updates coming soon...',
     showSection: false,
+    backgroundColor: '',
+    textColor: '',
   },
   newsletter: {
     title: 'Studio notes',
-    description: 'New work, market dates, and notes from the studio.',
+    description: '',
     placeholder: 'Enter your email',
     buttonLabel: 'Subscribe',
-    disclaimer: 'No spam, unsubscribe at any time.',
+    disclaimer: '',
     showSection: true,
+    backgroundColor: '',
+    textColor: '',
   },
 };
 
 /** Statement-first blank slate — no prestige CV filler for day-one artists. */
 export const DEFAULT_BIO_PAGE: BioPageContent = {
+  canvasColor: '',
   sectionOrder: ['statement', 'studio', 'background', 'achievements', 'collections', 'cta'],
   hero: {
     title: 'About',
     subtitle: '',
+    headerAlign: 'center',
+    height: 'compact',
     portraitImage: '',
     portraitImageAlt: '',
+    imageShape: 'inherit',
+    photoFrame: 'inherit',
     ctaPortfolio: 'View Portfolio',
     ctaContact: 'Get in Touch',
   },
   statementTitle: 'Artist Statement',
-  backgroundTitle: 'Your path',
-  achievementsTitle: 'Shows & recognition',
-  studioTitle: 'How I work',
-  collectionsTitle: 'Collections & press',
+  backgroundTitle: 'Background',
+  achievementsTitle: 'Shows & Recognition',
+  studioTitle: 'Studio Practice',
+  collectionsTitle: 'Collections & Press',
   studioImage: '',
   studioImageAlt: '',
   artistStatementHtml: '',
@@ -3046,7 +3369,7 @@ export const DEFAULT_BIO_PAGE: BioPageContent = {
   collectionsHtml: '',
   cta: {
     title: 'Get in touch',
-    subtitle: 'Questions about a piece, a print, or a commission? Reach out anytime.',
+    subtitle: '',
     portfolioLabel: 'Explore Portfolio',
     shopLabel: 'Available Works',
     contactLabel: 'Contact',
@@ -3060,50 +3383,38 @@ export const DEFAULT_BIO_PAGE: BioPageContent = {
 };
 
 export const DEFAULT_CONTACT_PAGE: ContactPageContent = {
+  canvasColor: '',
   header: {
-    title: 'Get in Touch',
-    subtitle: 'Questions about a piece, a print, a commission, or just saying hello. Write anytime.',
+    title: 'Contact',
+    subtitle: '',
+    align: 'center',
+    height: 'compact',
   },
   form: {
     title: 'Send a Message',
-    successMessage: "Thank you for your message! I'll get back to you within 24-48 hours.",
+    successMessage: "Thank you for your message! I'll get back to you soon.",
     inquiryLabel: 'Type of Inquiry',
     nameLabel: 'Name',
     emailLabel: 'Email',
     subjectLabel: 'Subject',
     messageLabel: 'Message',
     submitLabel: 'Send Message',
-    namePlaceholder: 'Your full name',
+    namePlaceholder: 'Your name',
     emailPlaceholder: 'your@email.com',
     subjectPlaceholder: "What's this about?",
-    messagePlaceholder: 'Tell me more about your inquiry...',
+    messagePlaceholder: 'Write your message...',
     inquiryTypes: DEFAULT_CONTACT_INQUIRY_TYPES,
   },
   sidebar: {
     connectTitle: "Let's Connect",
-    connectText: 'I read every note: sales, commissions, markets, or a simple hello.',
-    location: 'Milwaukee, WI',
-    instagramHandle: '@michalelenaart',
+    connectText: '',
+    location: '',
+    instagramHandle: '',
     contactInfoTitle: 'Contact Information',
     responseTimeTitle: 'Response Time',
     commissionTitle: 'Commission Work',
-    responseTimeHtml: `
-      <p>I typically respond to all inquiries within 24-48 hours. For urgent matters or commission deadlines, please mention this in your message.</p>
-      <ul>
-        <li>Purchase inquiries: Same day</li>
-        <li>Commission requests: 1-2 days</li>
-        <li>General questions: 24-48 hours</li>
-      </ul>
-    `.trim(),
-    commissionHtml: `
-      <p>I accept a limited number of commission projects each year. Choose <strong>Commission Request</strong> on the form and it will ask for:</p>
-      <ul>
-        <li>Desired size and medium</li>
-        <li>Timeline and deadline</li>
-        <li>Subject matter or theme</li>
-        <li>Budget range</li>
-      </ul>
-    `.trim(),
+    responseTimeHtml: '',
+    commissionHtml: '',
   },
   portraitImage: '',
 };
@@ -3111,6 +3422,7 @@ export const DEFAULT_CONTACT_PAGE: ContactPageContent = {
 export const DEFAULT_PORTFOLIO_PAGE: PortfolioPageContent = {
   title: 'Portfolio',
   subtitle: '',
+  canvasColor: '',
   hero: { height: 'compact' },
   layout: { ...DEFAULT_PORTFOLIO_LAYOUT },
   categories: [],
@@ -3120,7 +3432,8 @@ export const DEFAULT_PORTFOLIO_PAGE: PortfolioPageContent = {
 
 export const DEFAULT_SHOP_PAGE: ShopPageContent = {
   title: 'Shop',
-  subtitle: 'Originals, prints, and small goods from the studio.',
+  subtitle: '',
+  canvasColor: '',
   hero: { height: 'compact' },
   layout: { ...DEFAULT_SHOP_LAYOUT },
   searchPlaceholder: 'Search artworks by title, medium, or category…',
@@ -3147,19 +3460,21 @@ export const DEFAULT_SHOP_PAGE: ShopPageContent = {
   purchaseInfo: {
     title: 'Purchase Information',
     authenticityTitle: 'Authenticity',
-    authenticityText: 'Original works ship with a signed note of authenticity from the studio.',
+    authenticityText: '',
     shippingTitle: 'Shipping',
-    shippingText: 'Carefully packaged and insured shipping worldwide. Domestic shipping starts at $15.',
+    shippingText: '',
     commissionsTitle: 'Commissions',
-    commissionsText: 'Interested in a custom piece? Contact me to discuss commission opportunities.',
+    commissionsText: '',
     ctaLabel: 'Contact for Inquiries',
   },
 };
 
 export const DEFAULT_BLOG_PAGE: BlogPageContent = {
   title: 'Updates',
-  subtitle: 'Studio photos, short videos, and journal notes. A living feed of the work, plus a private space for collectors.',
+  subtitle: '',
+  canvasColor: '',
   hero: { height: 'compact' },
+  headerAlign: 'center',
   subscribeLabel: 'Subscribe for Updates',
   showSubscribe: true,
   showRss: false,

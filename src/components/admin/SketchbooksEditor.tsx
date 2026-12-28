@@ -1,9 +1,11 @@
 'use client';
 
-import React, { useState } from 'react';
-import { BookOpen, Check, Link2, Plus, Trash2 } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { BookOpen, Check, ExternalLink, Link2, Plus, Trash2 } from 'lucide-react';
 import {
+  DEFAULT_PORTFOLIO_PAGE,
   slugifySketchbookTitle,
+  type PortfolioPageContent,
   type PortfolioSketchbooksConfig,
   type SketchbookBinding,
   type SketchbookDisplay,
@@ -11,7 +13,9 @@ import {
   type SketchbookPageFormat,
   type SketchbookPlacement,
   type SketchbookViewMode,
+  type SiteContentByPage,
 } from '@/lib/site-content-shared';
+import { useUnsavedChangesGuard } from '@/components/admin/useUnsavedChangesGuard';
 import {
   ReorderButtons,
   SelectField,
@@ -28,17 +32,15 @@ type SketchbooksEditorProps = {
 };
 
 function createBlankSketchbook(existing: readonly SketchbookItem[]): SketchbookItem {
-  const index = existing.length + 1;
-  const title = index === 1 ? 'Studio Sketchbook' : `Sketchbook ${index}`;
   const slug = slugifySketchbookTitle(
-    title,
+    '',
     existing.map((item) => item.slug),
   );
   return {
     id: `sb-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
     slug,
-    title,
-    subtitle: `Sketchbook ${new Date().getFullYear()}`,
+    title: '',
+    subtitle: '',
     description: '',
     coverImage: '',
     backCoverImage: '',
@@ -381,6 +383,146 @@ export default function SketchbooksEditor({ value, onChange }: SketchbooksEditor
           </div>
         </>
       )}
+    </div>
+  );
+}
+
+/**
+ * Self-contained Sketchbooks management workspace for Studio → Portfolio → Sketchbooks.
+ * Reads and persists `portfolio.sketchbooks` directly through `/api/admin/site-content`
+ * while preserving all other Portfolio page settings.
+ */
+export function AdminSketchbooksPanel() {
+  const [portfolio, setPortfolio] = useState<PortfolioPageContent | null>(null);
+  const [savedJson, setSavedJson] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      setLoading(true);
+      setError(null);
+      try {
+        const res = await fetch('/api/admin/site-content', { cache: 'no-store' });
+        if (!res.ok) throw new Error('Could not load portfolio sketchbooks');
+        const data = (await res.json()) as SiteContentByPage;
+        if (!active) return;
+        const nextPortfolio = data.portfolio ?? DEFAULT_PORTFOLIO_PAGE;
+        setPortfolio(nextPortfolio);
+        setSavedJson(JSON.stringify(nextPortfolio.sketchbooks));
+      } catch (err) {
+        if (!active) return;
+        setError(err instanceof Error ? err.message : 'Could not load portfolio sketchbooks');
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    void load();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const currentJson = portfolio ? JSON.stringify(portfolio.sketchbooks) : '';
+  const hasChanges = Boolean(portfolio) && currentJson !== savedJson;
+  useUnsavedChangesGuard(hasChanges);
+
+  async function handleSave() {
+    if (!portfolio || saving) return;
+    setSaving(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await fetch('/api/admin/site-content', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pages: { portfolio } }),
+      });
+      const payload = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        pages?: { portfolio?: PortfolioPageContent };
+      };
+      if (!res.ok) {
+        throw new Error(payload.error || 'Could not save sketchbooks');
+      }
+      const persisted = payload.pages?.portfolio ?? portfolio;
+      setPortfolio(persisted);
+      setSavedJson(JSON.stringify(persisted.sketchbooks));
+      setNotice('Sketchbooks saved to your live portfolio.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not save sketchbooks');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="rounded-lg border border-gray-200 bg-white p-6" aria-busy="true">
+        <div className="animate-pulse space-y-3">
+          <div className="h-5 w-48 rounded bg-gray-200" />
+          <div className="h-24 rounded bg-gray-100" />
+        </div>
+      </div>
+    );
+  }
+
+  if (!portfolio) {
+    return (
+      <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+        {error || 'Could not load sketchbooks.'}
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="rounded-lg border border-gray-200 bg-white p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 pb-4">
+          <div className="flex flex-wrap items-center gap-2">
+            <a
+              href="/portfolio"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-md border border-gray-300 bg-white px-3 text-xs font-medium text-gray-700 hover:bg-gray-50"
+            >
+              View live portfolio
+              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+            </a>
+            {hasChanges && (
+              <span className="text-xs font-medium text-amber-700">Unsaved changes</span>
+            )}
+            {notice && !hasChanges && (
+              <span className="text-xs font-medium text-green-700">{notice}</span>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={handleSave}
+            disabled={saving || !hasChanges}
+            className="inline-flex min-h-10 items-center justify-center rounded-md bg-gray-900 px-4 text-sm font-medium text-white hover:bg-gray-800 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {saving ? 'Saving…' : 'Save sketchbooks'}
+          </button>
+        </div>
+
+        {error && (
+          <div className="rounded-md border border-red-200 bg-red-50 px-3.5 py-2.5 text-sm text-red-700">
+            {error}
+          </div>
+        )}
+
+        <SketchbooksEditor
+          value={portfolio.sketchbooks}
+          onChange={(next) => {
+            setNotice(null);
+            setPortfolio((prev) => (prev ? { ...prev, sketchbooks: next } : prev));
+          }}
+        />
+      </div>
     </div>
   );
 }

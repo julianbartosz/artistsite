@@ -3,7 +3,14 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import type { CustomPageContent, SiteFooterContent, SiteIdentityContent } from '@/lib/site-content-shared';
-import { DEFAULT_SITE_IDENTITY, footerNavItems, LEGAL_PAGES, safeExternalHref } from '@/lib/site-content-shared';
+import {
+  buildSurfaceStyleVars,
+  DEFAULT_SITE_IDENTITY,
+  footerNavItems,
+  LEGAL_PAGES,
+  safeExternalHref,
+  safeSiteHref,
+} from '@/lib/site-content-shared';
 import CmsEditAnchor from '@/components/admin/CmsEditAnchor';
 import { AnnouncementBar, resolveAnnouncementColors, SectionEdgeDivider } from '@/components/BrandChrome';
 import SiteFeedbackModal from '@/components/SiteFeedbackModal';
@@ -32,12 +39,14 @@ export function QuickContactForm({
   buttonLabel,
   subject,
   variant = 'footer',
+  cardColor,
 }: {
   heading: string;
   intro?: string;
   buttonLabel: string;
   subject?: string;
   variant?: 'footer' | 'page';
+  cardColor?: string;
 }) {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -82,9 +91,12 @@ export function QuickContactForm({
   }
 
   const isFooter = variant === 'footer';
-  const containerClass = isFooter
-    ? 'rounded-card border border-footer-ink/15 bg-footer-ink/5 p-5 sm:p-6 space-y-3 text-left'
-    : 'rounded-card border border-current/15 bg-current/[0.04] p-6 sm:p-8 space-y-4 text-left';
+  const customCardVars = buildSurfaceStyleVars(cardColor);
+  const containerClass = customCardVars
+    ? 'rounded-card border border-current/15 p-5 sm:p-6 space-y-3 text-left shadow-sm'
+    : isFooter
+      ? 'rounded-card border border-footer-ink/15 bg-footer-ink/5 p-5 sm:p-6 space-y-3 text-left'
+      : 'rounded-card border border-current/15 bg-current/[0.04] p-6 sm:p-8 space-y-4 text-left';
   const inputClass = isFooter
     ? 'w-full rounded-input border border-footer-ink/20 bg-white/95 px-3 py-2 text-sm text-gray-900 placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-primary'
     : 'w-full rounded-input border border-current/20 bg-white/95 px-3.5 py-2.5 text-sm text-gray-900 placeholder:text-gray-500 focus:outline-none focus:ring-2 focus:ring-primary';
@@ -93,9 +105,10 @@ export function QuickContactForm({
     <form
       onSubmit={handleSubmit}
       className={containerClass}
+      style={customCardVars as React.CSSProperties | undefined}
     >
       {heading.trim() && (
-        <h4 className={`font-heading ${isFooter ? 'text-xl sm:text-2xl text-footer-ink' : 'text-2xl sm:text-3xl'}`}>
+        <h4 className={`font-heading ${isFooter ? `text-xl sm:text-2xl ${customCardVars ? 'text-heading' : 'text-footer-ink'}` : 'text-2xl sm:text-3xl'}`}>
           {heading}
         </h4>
       )}
@@ -103,7 +116,7 @@ export function QuickContactForm({
         <p className="text-sm sm:text-base opacity-80">{intro}</p>
       )}
       {status === 'sent' ? (
-        <p className={`text-sm py-3 ${isFooter ? 'text-footer-ink/90' : 'opacity-90'}`}>{feedback}</p>
+        <p className={`text-sm py-3 ${isFooter && !customCardVars ? 'text-footer-ink/90' : 'opacity-90'}`}>{feedback}</p>
       ) : (
         <>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -136,7 +149,7 @@ export function QuickContactForm({
             className={inputClass}
           />
           {status === 'error' && feedback && (
-            <p className={`text-xs ${isFooter ? 'text-footer-ink/90' : 'opacity-90'}`}>{feedback}</p>
+            <p className={`text-xs ${isFooter && !customCardVars ? 'text-footer-ink/90' : 'opacity-90'}`}>{feedback}</p>
           )}
           <div className="flex justify-end">
             <button
@@ -157,7 +170,7 @@ export function Footer({
   siteIdentity = DEFAULT_SITE_IDENTITY,
   customPages = [],
   includeDraftNav = false,
-  footerContent = DEFAULT_FOOTER,
+  footerContent = siteIdentity.footer ?? DEFAULT_FOOTER,
   contactEmail = '',
   studioLocation = '',
   instagramHandle = '',
@@ -181,14 +194,72 @@ export function Footer({
   };
 
   const extraColumn = footerContent.extraColumn;
-  const showExtraColumn = extraColumn.show && (extraColumn.heading.trim() || extraColumn.bodyHtml.trim());
+  const extraCtaHref = safeSiteHref(extraColumn.ctaHref);
+  const extraCtaExternal = Boolean(extraCtaHref && /^https?:\/\//i.test(extraCtaHref));
+  const extraImageShapeClass = extraColumn.imageShape === 'circle'
+    ? 'rounded-full aspect-square w-24 h-24 sm:w-28 sm:h-28'
+    : extraColumn.imageShape === 'square'
+      ? 'rounded-none aspect-square w-24 h-24 sm:w-28 sm:h-28'
+      : 'rounded-card aspect-[4/3] w-32 sm:w-36';
+  const showExtraColumn = Boolean(
+    extraColumn.show && (
+      extraColumn.heading.trim()
+      || extraColumn.bodyHtml.trim()
+      || extraColumn.image?.trim()
+      || (extraColumn.ctaLabel?.trim() && extraCtaHref)
+    ),
+  );
   const showQuickContact = Boolean(footerContent.quickContact?.show);
+  const showBrandBlock = footerContent.showBrandBlock !== false;
+  const showQuickLinks = footerContent.showQuickLinks !== false;
   const showExtraColumnInLinks = showExtraColumn && !showQuickContact;
+  const showMiddleColumns = showBrandBlock || (showQuickLinks && footerLinks.main.length > 0) || showExtraColumnInLinks;
   const linkColumnCount = [
-    footerLinks.main.length > 0,
-    footerContent.showLegal,
+    showQuickLinks && footerLinks.main.length > 0,
+    showMiddleColumns && footerContent.showLegal,
     showExtraColumnInLinks,
   ].filter(Boolean).length;
+  const copyrightLabel = (siteIdentity.copyrightName || siteIdentity.siteName || 'Studio').trim();
+
+  const renderExtraCallout = (centered = false) => (
+    <div className={centered ? 'flex flex-col items-center text-center gap-3' : 'flex flex-col sm:flex-row items-start gap-4'}>
+      {extraColumn.image?.trim() && (
+        <img
+          src={extraColumn.image}
+          alt={extraColumn.heading.trim() || 'Featured callout'}
+          className={`${extraImageShapeClass} shrink-0 object-cover shadow-sm`}
+        />
+      )}
+      <div className="min-w-0 flex-1 space-y-2">
+        {extraColumn.heading.trim() && (
+          <h4 className="font-heading text-lg sm:text-xl">{extraColumn.heading}</h4>
+        )}
+        {extraColumn.bodyHtml.trim() && (
+          <div
+            className={`prose prose-sm max-w-none text-footer-ink/85 [&_a]:text-footer-ink [&_strong]:text-footer-ink ${centered ? 'mx-auto' : ''}`}
+            dangerouslySetInnerHTML={{ __html: extraColumn.bodyHtml }}
+          />
+        )}
+        {extraColumn.ctaLabel?.trim() && extraCtaHref && (
+          <div className="pt-1">
+            {extraCtaExternal || extraCtaHref.startsWith('mailto:') ? (
+              <a
+                href={extraCtaHref}
+                {...(extraCtaExternal ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
+                className="btn-primary px-5 py-2 text-sm inline-flex"
+              >
+                {extraColumn.ctaLabel}
+              </a>
+            ) : (
+              <Link href={extraCtaHref} className="btn-primary px-5 py-2 text-sm inline-flex">
+                {extraColumn.ctaLabel}
+              </Link>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
 
   const SocialIcon = ({ icon }: { icon: string }) => {
     switch (icon) {
@@ -275,11 +346,12 @@ export function Footer({
         <CmsEditAnchor targetKey="identity:footer" />
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 md:py-12">
           {showQuickContact && (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start mb-10 pb-8 border-b border-footer-ink/15">
+            <div className={`grid grid-cols-1 lg:grid-cols-12 gap-8 items-start ${showMiddleColumns || isCenteredFooter ? 'mb-10 pb-8 border-b border-footer-ink/15' : ''}`}>
               <div className={showContactDetails || showExtraColumn ? 'lg:col-span-7' : 'lg:col-span-8 lg:col-start-3'}>
                 <QuickContactForm
                   heading={footerContent.quickContact?.heading || "Let's chat!"}
                   buttonLabel={footerContent.quickContact?.buttonLabel || 'Send'}
+                  cardColor={footerContent.quickContact?.cardColor}
                   variant="footer"
                 />
               </div>
@@ -313,33 +385,23 @@ export function Footer({
                       {studioLocation && <p className="text-footer-ink/80">{studioLocation}</p>}
                     </div>
                   )}
-                  {showExtraColumn && (
-                    <div>
-                      {extraColumn.heading.trim() && (
-                        <h4 className="font-heading text-lg sm:text-xl mb-2">{extraColumn.heading}</h4>
-                      )}
-                      {extraColumn.bodyHtml.trim() && (
-                        <div
-                          className="prose prose-sm max-w-none text-footer-ink/85 [&_a]:text-footer-ink [&_strong]:text-footer-ink"
-                          dangerouslySetInnerHTML={{ __html: extraColumn.bodyHtml }}
-                        />
-                      )}
-                    </div>
-                  )}
+                  {showExtraColumn && renderExtraCallout(false)}
                 </div>
               )}
             </div>
           )}
           {isCenteredFooter ? (
             <div className="flex flex-col items-center text-center space-y-6">
-              <div className="max-w-xl">
-                <h3 className="font-heading text-2xl sm:text-3xl mb-2">{siteIdentity.siteName}</h3>
-                {siteIdentity.tagline && (
-                  <p className="text-footer-ink/80 text-sm sm:text-base leading-relaxed">
-                    {siteIdentity.tagline}
-                  </p>
-                )}
-              </div>
+              {showBrandBlock && (
+                <div className="max-w-xl">
+                  <h3 className="font-heading text-2xl sm:text-3xl mb-2">{siteIdentity.siteName}</h3>
+                  {siteIdentity.tagline && (
+                    <p className="text-footer-ink/80 text-sm sm:text-base leading-relaxed">
+                      {siteIdentity.tagline}
+                    </p>
+                  )}
+                </div>
+              )}
 
               {!showQuickContact && showContactDetails && (
                 <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1.5 text-sm text-footer-ink/85">
@@ -361,7 +423,7 @@ export function Footer({
                 </div>
               )}
 
-              {footerLinks.main.length > 0 && (
+              {showQuickLinks && footerLinks.main.length > 0 && (
                 <ul className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
                   {footerLinks.main.map((item) => (
                     <li key={item.key}>
@@ -376,31 +438,25 @@ export function Footer({
                 </ul>
               )}
 
-              <div className="flex flex-wrap items-center justify-center gap-1">
-                {footerLinks.social.map((item) => (
-                  <a
-                    key={item.name}
-                    href={item.href}
-                    {...(item.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
-                    className="tap-target rounded-md text-footer-ink/80 hover:text-footer-ink transition-colors"
-                    aria-label={item.name}
-                  >
-                    <SocialIcon icon={item.icon} />
-                  </a>
-                ))}
-              </div>
+              {showBrandBlock && (
+                <div className="flex flex-wrap items-center justify-center gap-1">
+                  {footerLinks.social.map((item) => (
+                    <a
+                      key={item.name}
+                      href={item.href}
+                      {...(item.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
+                      className="tap-target rounded-md text-footer-ink/80 hover:text-footer-ink transition-colors"
+                      aria-label={item.name}
+                    >
+                      <SocialIcon icon={item.icon} />
+                    </a>
+                  ))}
+                </div>
+              )}
 
               {!showQuickContact && showExtraColumn && (
                 <div className="max-w-lg pt-2 border-t border-footer-ink/15 w-full">
-                  {extraColumn.heading.trim() && (
-                    <h4 className="text-base font-semibold mb-1.5">{extraColumn.heading}</h4>
-                  )}
-                  {extraColumn.bodyHtml.trim() && (
-                    <div
-                      className="prose prose-sm max-w-none mx-auto text-footer-ink/80 [&_a]:text-footer-ink [&_strong]:text-footer-ink"
-                      dangerouslySetInnerHTML={{ __html: extraColumn.bodyHtml }}
-                    />
-                  )}
+                  {renderExtraCallout(true)}
                 </div>
               )}
 
@@ -409,7 +465,7 @@ export function Footer({
                   <p className="max-w-md leading-relaxed">{siteIdentity.footerTagline}</p>
                 )}
                 <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
-                  <p>{`© ${currentYear} ${siteIdentity.copyrightName.trim()}. All rights reserved.`}</p>
+                  <p>{`© ${currentYear} ${copyrightLabel}. All rights reserved.`}</p>
                   {footerContent.showLegal && footerLinks.legal.map((item) => (
                     <Link
                       key={item.name}
@@ -431,108 +487,119 @@ export function Footer({
             </div>
           ) : (
             <>
-              <div className="space-y-6 md:space-y-0 md:grid md:grid-cols-12 md:gap-8">
-                <div className="md:col-span-5">
-                  <h3 className="font-heading text-xl sm:text-2xl mb-2 sm:mb-4">{siteIdentity.siteName}</h3>
-                  <p className="text-footer-ink/80 mb-4 sm:mb-6 text-sm sm:text-base leading-relaxed">
-                    {siteIdentity.tagline}
-                  </p>
-                  {!showQuickContact && showContactDetails && (
-                    <div className="space-y-1 text-sm text-footer-ink/85 mb-4">
-                      {contactEmail && (
-                        <p>
-                          <a href={`mailto:${contactEmail}`} className="hover:underline underline-offset-4">
-                            {contactEmail}
-                          </a>
+              {showMiddleColumns && (
+                <div className="space-y-6 md:space-y-0 md:grid md:grid-cols-12 md:gap-8">
+                  {showBrandBlock && (
+                    <div className={linkColumnCount > 0 ? 'md:col-span-5' : 'md:col-span-12'}>
+                      <h3 className="font-heading text-xl sm:text-2xl mb-2 sm:mb-4">{siteIdentity.siteName}</h3>
+                      {siteIdentity.tagline && (
+                        <p className="text-footer-ink/80 mb-4 sm:mb-6 text-sm sm:text-base leading-relaxed">
+                          {siteIdentity.tagline}
                         </p>
                       )}
-                      {normalizedInstagramHandle && (
-                        <p>
-                          {instagramHref ? (
-                            <a href={instagramHref} target="_blank" rel="noopener noreferrer" className="hover:underline underline-offset-4">
-                              {normalizedInstagramHandle} on Instagram
-                            </a>
-                          ) : (
-                            <span>{normalizedInstagramHandle} on Instagram</span>
+                      {!showQuickContact && showContactDetails && (
+                        <div className="space-y-1 text-sm text-footer-ink/85 mb-4">
+                          {contactEmail && (
+                            <p>
+                              <a href={`mailto:${contactEmail}`} className="hover:underline underline-offset-4">
+                                {contactEmail}
+                              </a>
+                            </p>
                           )}
-                        </p>
+                          {normalizedInstagramHandle && (
+                            <p>
+                              {instagramHref ? (
+                                <a href={instagramHref} target="_blank" rel="noopener noreferrer" className="hover:underline underline-offset-4">
+                                  {normalizedInstagramHandle} on Instagram
+                                </a>
+                              ) : (
+                                <span>{normalizedInstagramHandle} on Instagram</span>
+                              )}
+                            </p>
+                          )}
+                          {studioLocation && <p className="text-footer-ink/75">{studioLocation}</p>}
+                        </div>
                       )}
-                      {studioLocation && <p className="text-footer-ink/75">{studioLocation}</p>}
+                      <div className="flex flex-wrap gap-1 -ml-3">
+                        {footerLinks.social.map((item) => (
+                          <a
+                            key={item.name}
+                            href={item.href}
+                            {...(item.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
+                            className="tap-target rounded-md text-footer-ink/80 hover:text-footer-ink transition-colors"
+                            aria-label={item.name}
+                          >
+                            <SocialIcon icon={item.icon} />
+                          </a>
+                        ))}
+                      </div>
                     </div>
                   )}
-                  <div className="flex flex-wrap gap-1 -ml-3">
-                    {footerLinks.social.map((item) => (
-                      <a
-                        key={item.name}
-                        href={item.href}
-                        {...(item.external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
-                        className="tap-target rounded-md text-footer-ink/80 hover:text-footer-ink transition-colors"
-                        aria-label={item.name}
-                      >
-                        <SocialIcon icon={item.icon} />
-                      </a>
-                    ))}
-                  </div>
+
+                  {linkColumnCount > 0 && (
+                    <div className={`${showBrandBlock ? 'md:col-span-7' : 'md:col-span-12'} ${linkGridClass}`}>
+                      {showQuickLinks && footerLinks.main.length > 0 && (
+                        <div className="min-w-0">
+                          {footerContent.quickLinksHeading.trim() && (
+                            <h4 className="text-base sm:text-lg font-semibold mb-1.5 sm:mb-3">{footerContent.quickLinksHeading}</h4>
+                          )}
+                          <ul className="space-y-0.5 -ml-3">
+                            {footerLinks.main.map((item) => (
+                              <li key={item.key}>
+                                <Link
+                                  href={item.href}
+                                  className="tap-target-inline text-sm sm:text-base text-footer-ink/80 hover:text-footer-ink transition-colors rounded-md"
+                                >
+                                  {item.label}
+                                </Link>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+
+                      {footerContent.showLegal && (
+                        <div className="min-w-0">
+                          {footerContent.legalHeading.trim() && (
+                            <h4 className="text-base sm:text-lg font-semibold mb-1.5 sm:mb-3">{footerContent.legalHeading}</h4>
+                          )}
+                          <ul className="space-y-0.5 -ml-3">
+                            {footerLinks.legal.map((item) => (
+                              <li key={item.name}>
+                                <Link
+                                  href={item.href}
+                                  className="tap-target-inline text-sm sm:text-base text-footer-ink/80 hover:text-footer-ink transition-colors rounded-md"
+                                >
+                                  {item.name}
+                                </Link>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+
+                      {showExtraColumnInLinks && (
+                        <div className={`min-w-0 ${linkColumnCount >= 3 ? 'col-span-2 lg:col-span-1' : ''}`}>
+                          {renderExtraCallout(false)}
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
-
-                {linkColumnCount > 0 && (
-                  <div className={`md:col-span-7 ${linkGridClass}`}>
-                    {footerLinks.main.length > 0 && (
-                      <div className="min-w-0">
-                        <h4 className="text-base sm:text-lg font-semibold mb-1.5 sm:mb-3">{footerContent.quickLinksHeading}</h4>
-                        <ul className="space-y-0.5 -ml-3">
-                          {footerLinks.main.map((item) => (
-                            <li key={item.key}>
-                              <Link
-                                href={item.href}
-                                className="tap-target-inline text-sm sm:text-base text-footer-ink/80 hover:text-footer-ink transition-colors rounded-md"
-                              >
-                                {item.label}
-                              </Link>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-
-                    {footerContent.showLegal && (
-                      <div className="min-w-0">
-                        <h4 className="text-base sm:text-lg font-semibold mb-1.5 sm:mb-3">{footerContent.legalHeading}</h4>
-                        <ul className="space-y-0.5 -ml-3">
-                          {footerLinks.legal.map((item) => (
-                            <li key={item.name}>
-                              <Link
-                                href={item.href}
-                                className="tap-target-inline text-sm sm:text-base text-footer-ink/80 hover:text-footer-ink transition-colors rounded-md"
-                              >
-                                {item.name}
-                              </Link>
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    )}
-
-                    {showExtraColumnInLinks && (
-                      <div className={`min-w-0 ${linkColumnCount >= 3 ? 'col-span-2 lg:col-span-1' : ''}`}>
-                        {extraColumn.heading.trim() && (
-                          <h4 className="text-base sm:text-lg font-semibold mb-2 sm:mb-3">{extraColumn.heading}</h4>
-                        )}
-                        {extraColumn.bodyHtml.trim() && (
-                          <div
-                            className="prose prose-sm max-w-none text-footer-ink/80 [&_a]:text-footer-ink [&_strong]:text-footer-ink"
-                            dangerouslySetInnerHTML={{ __html: extraColumn.bodyHtml }}
-                          />
-                        )}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
+              )}
 
               <div className="border-t border-footer-ink/15 mt-6 pt-5 md:mt-8 md:pt-6 flex flex-row flex-wrap items-center justify-between gap-x-6 gap-y-2">
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-footer-ink/75">
-                  <p>{`© ${currentYear} ${siteIdentity.copyrightName.trim()}. All rights reserved.`}</p>
+                  <p>{`© ${currentYear} ${copyrightLabel}. All rights reserved.`}</p>
+                  {!showMiddleColumns && footerContent.showLegal && footerLinks.legal.map((item) => (
+                    <Link
+                      key={item.name}
+                      href={item.href}
+                      className="hover:text-footer-ink transition-colors"
+                    >
+                      {item.name}
+                    </Link>
+                  ))}
                   <button
                     type="button"
                     onClick={() => setFeedbackOpen(true)}
@@ -541,9 +608,11 @@ export function Footer({
                     Report a problem
                   </button>
                 </div>
-                <p className="text-footer-ink/75 text-sm max-w-md text-left sm:text-right leading-relaxed">
-                  {siteIdentity.footerTagline}
-                </p>
+                {siteIdentity.footerTagline.trim() && (
+                  <p className="text-footer-ink/75 text-sm max-w-md text-left sm:text-right leading-relaxed">
+                    {siteIdentity.footerTagline}
+                  </p>
+                )}
               </div>
             </>
           )}

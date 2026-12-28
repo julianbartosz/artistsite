@@ -96,8 +96,10 @@ import {
   normalizeHomeSectionOrder,
   normalizePortfolioCategoryKey,
   portfolioPageSchema,
+  photoPresentationAttrs,
   publishableSketchbooks,
   resolveHomeSectionRenderPlan,
+  resolvePhotoPresentation,
   resolvePortfolioFilterCategories,
   shopPageSchema,
   slugifyCustomPageSlug,
@@ -110,6 +112,8 @@ import {
   themeCssVariables,
   withReadableBrandColors,
   bioPageSchema,
+  blogPageSchema,
+  contactPageSchema,
 } from '@/lib/site-content-shared';
 import { brandAssetVersion, brandIconPath, brandMonogram } from '@/lib/brand';
 import { socialHandle } from '@/lib/seo';
@@ -1768,6 +1772,99 @@ describe('Shipping fulfillment helpers', () => {
 
       const synced = syncNavigationWithCustomPages(identity.navigation, pages);
       expect(synced.some((item) => item.key === customNavKey('pg-deleted'))).toBe(false);
+    });
+
+    it.each([
+      [
+        'inherits site theme when section and item are inherit',
+        { imageShape: 'rounded' as const, photoFrame: 'thin' as const },
+        { imageShape: 'inherit' as const, photoFrame: 'inherit' as const },
+        { shape: 'inherit' as const, frame: 'inherit' as const },
+        { shape: 'rounded', frame: 'thin' },
+      ],
+      [
+        'section override wins over site theme',
+        { imageShape: 'square' as const, photoFrame: 'none' as const },
+        { imageShape: 'arch' as const, photoFrame: 'matte' as const },
+        { shape: 'inherit' as const, frame: 'inherit' as const },
+        { shape: 'arch', frame: 'matte' },
+      ],
+      [
+        'individual image override wins over section and site theme',
+        { imageShape: 'square' as const, photoFrame: 'matte' as const },
+        { imageShape: 'rounded' as const, photoFrame: 'thin' as const },
+        { shape: 'arch' as const, frame: 'none' as const },
+        { shape: 'arch', frame: 'none' },
+      ],
+    ])('resolvePhotoPresentation: %s', (_label, theme, section, item, expected) => {
+      expect(resolvePhotoPresentation(theme, section, item)).toEqual(expected);
+    });
+
+    it('emits deterministic photo data attributes and hydrates legacy pages safely', () => {
+      expect(photoPresentationAttrs('inherit', 'inherit')).toEqual({});
+      expect(photoPresentationAttrs('arch', 'matte')).toEqual({
+        'data-photo-shape': 'arch',
+        'data-photo-frame': 'matte',
+      });
+
+      const home = homePageSchema.parse({
+        ...DEFAULT_HOME_PAGE,
+        canvasColor: '#fdf8f0',
+        hero: { ...DEFAULT_HOME_PAGE.hero, imageShape: 'arch', photoFrame: 'matte' },
+        featured: { ...DEFAULT_HOME_PAGE.featured, thumbAspect: 'portrait', imageFit: 'contain', imageShape: 'square', photoFrame: 'thin' },
+        about: { title: 'About', paragraph1: '', paragraph2: '', cta: '', studioImage: '', showSection: false, backgroundColor: '', textColor: '' },
+      });
+      expect(home.canvasColor).toBe('#fdf8f0');
+      expect(home.hero.imageShape).toBe('arch');
+      expect(home.hero.photoFrame).toBe('matte');
+      expect(home.featured.thumbAspect).toBe('portrait');
+      expect(home.featured.imageFit).toBe('contain');
+      expect(home.about.imageShape).toBe('inherit');
+      expect(home.about.photoFrame).toBe('inherit');
+
+      const bio = bioPageSchema.parse({
+        hero: { title: 'About' },
+        cta: {},
+      });
+      expect(bio.hero.headerAlign).toBe('center');
+      expect(bio.hero.height).toBe('compact');
+      expect(bio.hero.imageShape).toBe('inherit');
+      expect(bio.hero.photoFrame).toBe('inherit');
+
+      const contact = contactPageSchema.parse({
+        header: { title: 'Contact' },
+        form: {},
+        sidebar: {},
+      });
+      expect(contact.header.align).toBe('center');
+      expect(contact.header.height).toBe('compact');
+
+      const blog = blogPageSchema.parse({});
+      expect(blog.headerAlign).toBe('center');
+
+      const galleryParsed = customPagesSchema.parse({
+        pages: [{
+          ...createBlankCustomPage([], { title: 'Lookbook', slug: 'lookbook' }),
+          blocks: [{
+            ...createCustomPageBlock('gallery'),
+            imageShape: 'rounded',
+            photoFrame: 'matte',
+            images: [
+              { url: '/uploads/a.jpg', alt: '', caption: '' },
+              { url: '/uploads/b.jpg', alt: '', caption: 'Arch pick', shape: 'arch', frame: 'none', aspect: 'portrait' },
+            ],
+          }],
+        }],
+      });
+      const gallery = galleryParsed.pages[0].blocks[0];
+      expect(gallery.type).toBe('gallery');
+      if (gallery.type === 'gallery') {
+        expect(gallery.images[0].shape).toBe('inherit');
+        expect(gallery.images[0].frame).toBe('inherit');
+        expect(gallery.images[1].shape).toBe('arch');
+        expect(gallery.images[1].frame).toBe('none');
+        expect(gallery.images[1].aspect).toBe('portrait');
+      }
     });
   });
 });

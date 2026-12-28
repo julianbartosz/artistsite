@@ -6,7 +6,7 @@ import { useSession, signOut } from 'next-auth/react';
 import { useCart } from '@/components/CartContext';
 import { CartDrawer } from '@/components/CartDrawer';
 import type { CustomPageContent, SiteIdentityContent } from '@/lib/site-content-shared';
-import { DEFAULT_SITE_IDENTITY, headerDisplayName, navItemIsActive, visibleNavItems } from '@/lib/site-content-shared';
+import { DEFAULT_SITE_IDENTITY, headerDisplayName, navItemIsActive, normalizeHexColor, visibleNavItems } from '@/lib/site-content-shared';
 import CmsEditAnchor from '@/components/admin/CmsEditAnchor';
 import { AnnouncementBar, resolveAnnouncementColors, SectionEdgeDivider } from '@/components/BrandChrome';
 import SiteFeedbackModal from '@/components/SiteFeedbackModal';
@@ -96,31 +96,45 @@ export function Header({
   ).toUpperCase();
 
   const isSurfaceHeader = theme.headerTone === 'surface';
-  const navActiveClass = isSurfaceHeader
-    ? 'text-primary border-b-2 border-primary'
-    : 'text-header-ink border-b-2 border-header-ink font-semibold';
+  const headerActiveColor = normalizeHexColor(theme.headerActiveColor, '');
+  const navActiveClass = headerActiveColor
+    ? 'font-semibold'
+    : isSurfaceHeader
+      ? 'text-primary border-b-2 border-primary'
+      : 'text-header-ink border-b-2 border-header-ink font-semibold';
   const navInactiveClass = 'text-header-ink/75 hover:text-header-ink hover:border-b-2 hover:border-header-ink/40';
   const iconButtonClass = 'tap-target rounded-lg text-header-ink/80 hover:text-header-ink hover:bg-header-ink/10 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:ring-current';
+  const showLogoWithName = Boolean(siteIdentity.logoImage) && siteIdentity.logoDisplay === 'logo-with-name';
 
   const brandBlock = (centered: boolean) => (
     <Link
       href="/"
       className={`inline-flex max-w-full min-w-0 ${centered ? 'flex-col items-center text-center' : 'flex-col items-start'}`}
     >
-      {siteIdentity.logoImage ? (
+      {siteIdentity.logoImage && !showLogoWithName ? (
         <img
           src={siteIdentity.logoImage}
           alt={fullSiteName}
           className={`${centered ? 'h-10 sm:h-12 object-center' : 'h-9 sm:h-11 object-left'} w-auto max-w-[min(16rem,64vw)] object-contain`}
         />
       ) : (
-        <span
-          className={`truncate max-w-full font-heading font-bold text-header-ink ${
-            centered ? 'text-2xl sm:text-3xl leading-tight' : 'text-lg sm:text-2xl'
-          }`}
-          title={fullSiteName}
-        >
-          {siteName}
+        <span className={`inline-flex max-w-full items-center gap-2 ${centered ? 'flex-col sm:flex-row' : 'flex-row'}`}>
+          <span
+            className={`truncate max-w-full font-heading font-bold text-header-ink ${
+              centered ? 'text-2xl sm:text-3xl leading-tight' : 'text-lg sm:text-2xl'
+            }`}
+            title={fullSiteName}
+          >
+            {siteName}
+          </span>
+          {showLogoWithName && (
+            <img
+              src={siteIdentity.logoImage}
+              alt=""
+              aria-hidden="true"
+              className="h-7 w-7 sm:h-8 sm:w-8 shrink-0 object-contain"
+            />
+          )}
         </span>
       )}
       {showTagline && (
@@ -329,18 +343,22 @@ export function Header({
           {isBalanced ? (
             <div className="grid grid-cols-[1fr_auto] lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-3 min-h-16 py-3 min-w-0">
               <div className="hidden lg:flex items-center flex-wrap gap-x-3 xl:gap-x-5 gap-y-1 min-w-0">
-                {navigation.map((item) => (
-                  <Link
-                    key={item.key}
-                    href={item.href}
-                    data-nav-link="true"
-                    className={`px-0.5 py-1.5 text-sm font-medium transition-colors whitespace-nowrap ${
-                      isActive(item.href) ? navActiveClass : navInactiveClass
-                    }`}
-                  >
-                    {item.label}
-                  </Link>
-                ))}
+                {navigation.map((item) => {
+                  const active = isActive(item.href);
+                  return (
+                    <Link
+                      key={item.key}
+                      href={item.href}
+                      data-nav-link="true"
+                      style={active && headerActiveColor ? { color: headerActiveColor } : undefined}
+                      className={`px-0.5 py-1.5 text-sm font-medium transition-colors whitespace-nowrap ${
+                        active ? navActiveClass : navInactiveClass
+                      }`}
+                    >
+                      {item.label}
+                    </Link>
+                  );
+                })}
               </div>
               <div className="flex justify-start lg:justify-center px-1 min-w-0">
                 {brandBlock(true)}
@@ -361,18 +379,22 @@ export function Header({
                 </div>
               </div>
               <div className="hidden lg:flex items-center justify-center gap-7 pt-2.5 mt-2 border-t border-header-ink/15">
-                {navigation.map((item) => (
-                  <Link
-                    key={item.key}
-                    href={item.href}
-                    data-nav-link="true"
-                    className={`px-1 py-1.5 text-sm font-medium transition-colors whitespace-nowrap ${
-                      isActive(item.href) ? navActiveClass : navInactiveClass
-                    }`}
-                  >
-                    {item.label}
-                  </Link>
-                ))}
+                {navigation.map((item) => {
+                  const active = isActive(item.href);
+                  return (
+                    <Link
+                      key={item.key}
+                      href={item.href}
+                      data-nav-link="true"
+                      style={active && headerActiveColor ? { color: headerActiveColor } : undefined}
+                      className={`px-1 py-1.5 text-sm font-medium transition-colors whitespace-nowrap ${
+                        active ? navActiveClass : navInactiveClass
+                      }`}
+                    >
+                      {item.label}
+                    </Link>
+                  );
+                })}
               </div>
             </div>
           ) : (
@@ -385,18 +407,22 @@ export function Header({
               {/* Desktop Navigation */}
               <div className="hidden lg:block flex-shrink-0">
                 <div className="flex items-center gap-6">
-                  {navigation.map((item) => (
-                    <Link
-                      key={item.key}
-                      href={item.href}
-                      data-nav-link="true"
-                      className={`px-1 py-2 text-sm font-medium transition-colors whitespace-nowrap ${
-                        isActive(item.href) ? navActiveClass : navInactiveClass
-                      }`}
-                    >
-                      {item.label}
-                    </Link>
-                  ))}
+                  {navigation.map((item) => {
+                    const active = isActive(item.href);
+                    return (
+                      <Link
+                        key={item.key}
+                        href={item.href}
+                        data-nav-link="true"
+                        style={active && headerActiveColor ? { color: headerActiveColor } : undefined}
+                        className={`px-1 py-2 text-sm font-medium transition-colors whitespace-nowrap ${
+                          active ? navActiveClass : navInactiveClass
+                        }`}
+                      >
+                        {item.label}
+                      </Link>
+                    );
+                  })}
                 </div>
               </div>
 

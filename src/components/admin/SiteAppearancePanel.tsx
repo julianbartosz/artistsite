@@ -1,11 +1,13 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { EditorSection, HtmlField } from '@/components/admin/EditorFields';
+import { cmsSectionElementId } from '@/lib/cms-edit-map';
+import MediaImageField from '@/components/admin/MediaImageField';
 import MediaPickerModal from '@/components/admin/MediaPickerModal';
 import { extractSwatchesFromImageUrl } from '@/lib/color-extract';
 import {
   DEFAULT_SITE_THEME,
-  PAGE_TONES,
   SHAPE_VARIABLES,
   SITE_FONTS,
   SITE_FONT_VALUES,
@@ -35,7 +37,6 @@ import {
   type ImageShape,
   type MotionPreset,
   type NavStyle,
-  type PageTone,
   type PhotoFrame,
   type SectionEdge,
   type SectionEdgePlacement,
@@ -49,13 +50,6 @@ import {
 
 export type AppearanceTab = 'colors' | 'type' | 'chrome' | 'cards' | 'identity';
 type SwatchTarget = 'primary' | 'accent' | 'canvas' | 'text' | 'header' | 'footer';
-
-const QUICK_CANVAS_DOTS: Array<{ tone: Exclude<PageTone, 'custom'>; label: string; color: string }> = [
-  { tone: 'white', label: 'White', color: PAGE_TONES.white.page },
-  { tone: 'soft', label: 'Paper', color: PAGE_TONES.soft.muted },
-  { tone: 'warm', label: 'Warm', color: PAGE_TONES.warm.page },
-  { tone: 'ink', label: 'Dark', color: PAGE_TONES.ink.page },
-];
 
 const SHAPE_OPTIONS: Array<{ value: CardStyle; label: string; description: string }> = [
   { value: 'gallery', label: 'Square', description: 'Crisp 90° edges, minimal framing' },
@@ -393,7 +387,7 @@ function BannerEditor({
 
           <OptionalInkPicker
             label="Banner text color"
-            help="Auto picks high-contrast white/black, or pick any custom ink (e.g. mustard on red)."
+            help="Auto picks high-contrast white or black, or choose any custom text color."
             value={banner.textColor}
             autoColor="#ffffff"
             showReadability={false}
@@ -634,34 +628,8 @@ export default function SiteAppearancePanel({
         <div className="space-y-6">
           <Group
             title="Page canvas"
-            hint="Pick any background color — neutrals, pastels, bold hues, or dark gallery walls."
+            hint="Pick any background color for your site. Individual pages can also override this in their page editor."
           >
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[11px] font-medium text-gray-500 mr-1">Quick bases:</span>
-              {QUICK_CANVAS_DOTS.map((swatch) => {
-                const selected = theme.pageTone === swatch.tone;
-                return (
-                  <button
-                    key={swatch.tone}
-                    type="button"
-                    aria-pressed={selected}
-                    onClick={() => update({ pageTone: swatch.tone, canvasColor: swatch.color })}
-                    className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
-                      selected
-                        ? 'border-gray-900 bg-gray-900 text-white'
-                        : 'border-gray-300 bg-white text-gray-700 hover:border-gray-500'
-                    }`}
-                  >
-                    <span
-                      className="h-3 w-3 rounded-full border border-black/15"
-                      style={{ backgroundColor: swatch.color }}
-                      aria-hidden="true"
-                    />
-                    {swatch.label}
-                  </button>
-                );
-              })}
-            </div>
             <ColorPicker
               label="Canvas background"
               help="Text, borders, and form surfaces adapt automatically unless overridden below."
@@ -694,7 +662,7 @@ export default function SiteAppearancePanel({
             <div className="pt-2 space-y-4">
               <OptionalInkPicker
                 label="Body text ink"
-                help="Use automatic high-contrast text, or pick a signature ink (e.g. white on pastel or deep olive)."
+                help="Use automatic high-contrast text, or pick any custom ink color."
                 value={theme.textColor}
                 autoColor={canvas.ink}
                 issue={issueFor('text')}
@@ -963,341 +931,559 @@ export default function SiteAppearancePanel({
       )}
 
       {activeTab === 'chrome' && (
-        <div className="space-y-6">
-          <Group
-            title="Header layout & colors"
-            hint="Arrange your brand name, tagline, and navigation across the top bar."
+        <div className="space-y-4">
+          <EditorSection
+            title="Header"
+            description="Layout, colors, and navigation link states across the top bar."
+            defaultOpen
           >
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-              {(
-                [
-                  { value: 'split', label: 'Split bar', desc: 'Brand left, links right' },
-                  { value: 'balanced', label: 'Balanced 3-col', desc: 'Links left, brand center' },
-                  { value: 'centered', label: 'Centered stack', desc: 'Brand above links' },
-                ] as Array<{ value: HeaderLayout; label: string; desc: string }>
-              ).map((option) => (
-                <button
-                  key={option.value}
-                  type="button"
-                  aria-pressed={theme.headerLayout === option.value}
-                  onClick={() => update({ headerLayout: option.value })}
-                  className={`${choiceClass(theme.headerLayout === option.value)} p-3`}
-                >
-                  <p className="text-sm font-medium text-gray-900">{option.label}</p>
-                  <p className="mt-0.5 text-xs text-gray-600">{option.desc}</p>
-                </button>
-              ))}
-            </div>
-
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-              <label className="flex items-start gap-2 rounded-lg border border-gray-200 bg-white p-2.5 text-xs font-medium text-gray-700">
-                <input
-                  type="checkbox"
-                  checked={theme.showHeaderTagline}
-                  onChange={(event) => update({ showHeaderTagline: event.target.checked })}
-                  className="mt-0.5 h-4 w-4 rounded border-gray-300"
-                />
-                <span>
-                  Show tagline in header
-                  <span className="block text-[11px] font-normal text-gray-500">
-                    Under your studio name or logo.
-                  </span>
-                </span>
-              </label>
-
-              <label className="flex items-start gap-2 rounded-lg border border-gray-200 bg-white p-2.5 text-xs font-medium text-gray-700">
-                <input
-                  type="checkbox"
-                  checked={theme.stickyHeader}
-                  onChange={(event) => update({ stickyHeader: event.target.checked })}
-                  className="mt-0.5 h-4 w-4 rounded border-gray-300"
-                />
-                <span>
-                  Keep header sticky
-                  <span className="block text-[11px] font-normal text-gray-500">
-                    Uncheck for tall mastheads.
-                  </span>
-                </span>
-              </label>
-            </div>
-
-            <div className="grid grid-cols-3 gap-2">
-              {(
-                [
-                  { value: 'surface', label: 'Match canvas' },
-                  { value: 'primary', label: 'Brand color' },
-                  { value: 'custom', label: 'Custom color' },
-                ] as Array<{ value: HeaderTone; label: string }>
-              ).map((option) => (
-                <button
-                  key={option.value}
-                  type="button"
-                  aria-pressed={theme.headerTone === option.value}
-                  onClick={() => update({ headerTone: option.value })}
-                  className={`${choiceClass(theme.headerTone === option.value)} px-3 py-2 text-center text-xs font-medium text-gray-900`}
-                >
-                  {option.label}
-                </button>
-              ))}
-            </div>
-
-            {theme.headerTone === 'custom' && (
-              <ColorPicker
-                label="Header background"
-                help="Links automatically switch to high-contrast ink unless customized below."
-                value={theme.headerColor}
-                showReadability={false}
-                onChange={(headerColor) => update({ headerColor })}
-              />
-            )}
-
-            <OptionalInkPicker
-              label="Header text ink"
-              help="Override nav & title ink (e.g. olive green on mustard)."
-              value={theme.headerTextColor}
-              autoColor={canvas.ink}
-              issue={issueFor('headerText')}
-              onChange={(headerTextColor) => update({ headerTextColor })}
-            />
-          </Group>
-
-          {announcement && onAnnouncementChange && (
-            <Group
-              title="Header banner / announcement ribbon"
-              hint="Add a display masthead banner, studio drop alert, or scrolling ribbon at the top of every page."
-            >
-              <BannerEditor
-                toggleLabel="Show top / below-header banner"
-                placeholder="The Painted Farmers Market · New originals live now"
-                banner={announcement}
-                allowPlacement
-                onChange={onAnnouncementChange}
-              />
-            </Group>
-          )}
-
-          <Group
-            title="Decorative divider edge"
-            hint="Optional scalloped awning, wave, or bold stripe trim under your header and/or above your footer."
-          >
-            <div className="grid grid-cols-2 gap-2">
-              {EDGE_OPTIONS.map((option) => (
-                <button
-                  key={option.value}
-                  type="button"
-                  aria-pressed={theme.sectionEdge === option.value}
-                  onClick={() => update({ sectionEdge: option.value })}
-                  className={`${choiceClass(theme.sectionEdge === option.value)} p-3`}
-                >
-                  <p className="text-sm font-medium text-gray-900">{option.label}</p>
-                  <p className="mt-0.5 text-xs text-gray-600">{option.description}</p>
-                </button>
-              ))}
-            </div>
-
-            {theme.sectionEdge !== 'clean' && (
-              <div className="space-y-3">
-                <div>
-                  <p className="text-xs font-medium text-gray-700 mb-1.5">Where to show edge</p>
-                  <div className="grid grid-cols-3 gap-2">
-                    {(
-                      [
-                        { value: 'header', label: 'Header only' },
-                        { value: 'footer', label: 'Footer only' },
-                        { value: 'both', label: 'Both' },
-                      ] as Array<{ value: SectionEdgePlacement; label: string }>
-                    ).map((option) => (
-                      <button
-                        key={option.value}
-                        type="button"
-                        aria-pressed={theme.sectionEdgePlacement === option.value}
-                        onClick={() => update({ sectionEdgePlacement: option.value })}
-                        className={`${choiceClass(theme.sectionEdgePlacement === option.value)} px-3 py-2 text-center text-xs font-medium text-gray-900`}
-                      >
-                        {option.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-medium text-gray-700">Trim color</span>
-                    {theme.sectionEdgeColor && (
-                      <button
-                        type="button"
-                        onClick={() => update({ sectionEdgeColor: '' })}
-                        className="text-xs font-medium text-gray-600 hover:text-gray-900 underline"
-                      >
-                        Match header/footer automatically
-                      </button>
-                    )}
-                  </div>
-                  <ColorPicker
-                    label="Custom trim color (optional)"
-                    help="Pick a contrasting awning/stripe color (e.g. pink scallops over a red banner)."
-                    value={theme.sectionEdgeColor || resolvedHeaderBg}
-                    showReadability={false}
-                    onChange={(sectionEdgeColor) => update({ sectionEdgeColor })}
-                  />
-                </div>
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                {(
+                  [
+                    { value: 'split', label: 'Split bar', desc: 'Brand left, links right' },
+                    { value: 'balanced', label: 'Balanced 3-col', desc: 'Links left, brand center' },
+                    { value: 'centered', label: 'Centered stack', desc: 'Brand above links' },
+                  ] as Array<{ value: HeaderLayout; label: string; desc: string }>
+                ).map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    aria-pressed={theme.headerLayout === option.value}
+                    onClick={() => update({ headerLayout: option.value })}
+                    className={`${choiceClass(theme.headerLayout === option.value)} p-3`}
+                  >
+                    <p className="text-sm font-medium text-gray-900">{option.label}</p>
+                    <p className="mt-0.5 text-xs text-gray-600">{option.desc}</p>
+                  </button>
+                ))}
               </div>
-            )}
-          </Group>
 
-          <Group
-            title="Footer layout, colors & contact"
-            hint="Anchor the bottom of every page with your own signature colors and an optional quick note box."
-          >
-            <div className="grid grid-cols-2 gap-2">
-              {(
-                [
-                  { value: 'columns', label: 'Multi-column', desc: 'Bio left, link columns right' },
-                  { value: 'centered', label: 'Centered boutique', desc: 'Stacked name, links & icons' },
-                ] as Array<{ value: FooterLayout; label: string; desc: string }>
-              ).map((option) => (
-                <button
-                  key={option.value}
-                  type="button"
-                  aria-pressed={theme.footerLayout === option.value}
-                  onClick={() => update({ footerLayout: option.value })}
-                  className={`${choiceClass(theme.footerLayout === option.value)} p-3`}
-                >
-                  <p className="text-sm font-medium text-gray-900">{option.label}</p>
-                  <p className="mt-0.5 text-xs text-gray-600">{option.desc}</p>
-                </button>
-              ))}
-            </div>
-
-            <div className="grid grid-cols-3 gap-2">
-              {(
-                [
-                  { value: 'primary', label: 'Brand color' },
-                  { value: 'surface', label: 'Match canvas' },
-                  { value: 'custom', label: 'Custom color' },
-                ] as Array<{ value: FooterTone; label: string }>
-              ).map((option) => (
-                <button
-                  key={option.value}
-                  type="button"
-                  aria-pressed={theme.footerTone === option.value}
-                  onClick={() => update({ footerTone: option.value })}
-                  className={`${choiceClass(theme.footerTone === option.value)} px-3 py-2 text-center text-xs font-medium text-gray-900`}
-                >
-                  {option.label}
-                </button>
-              ))}
-            </div>
-
-            {theme.footerTone === 'custom' && (
-              <ColorPicker
-                label="Footer background"
-                help="Footer links adapt for contrast automatically unless customized below."
-                value={theme.footerColor}
-                showReadability={false}
-                onChange={(footerColor) => update({ footerColor })}
-              />
-            )}
-
-            <OptionalInkPicker
-              label="Footer text ink"
-              help="Override footer links & copy color (e.g. olive green on powder blue)."
-              value={theme.footerTextColor}
-              autoColor={canvas.ink}
-              issue={issueFor('footerText')}
-              onChange={(footerTextColor) => update({ footerTextColor })}
-            />
-
-            {footerContent && onFooterContentChange && (
-              <div className="rounded-lg border border-gray-200 bg-gray-50/70 p-3 space-y-3">
-                <label className="flex items-start gap-2 text-xs font-medium text-gray-800">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <label className="flex items-start gap-2 rounded-lg border border-gray-200 bg-white p-2.5 text-xs font-medium text-gray-700">
                   <input
                     type="checkbox"
-                    checked={Boolean(footerContent.quickContact?.show)}
-                    onChange={(event) => onFooterContentChange({
-                      ...footerContent,
-                      quickContact: {
-                        heading: footerContent.quickContact?.heading || "Let's chat!",
-                        buttonLabel: footerContent.quickContact?.buttonLabel || 'Send',
-                        show: event.target.checked,
-                      },
-                    })}
+                    checked={theme.showHeaderTagline}
+                    onChange={(event) => update({ showHeaderTagline: event.target.checked })}
                     className="mt-0.5 h-4 w-4 rounded border-gray-300"
                   />
                   <span>
-                    Show inline quick contact form in footer
+                    Show tagline in header
                     <span className="block text-[11px] font-normal text-gray-500">
-                      Adds a compact &ldquo;Let&apos;s chat!&rdquo; message box right in the footer.
+                      Under your studio name or logo.
                     </span>
                   </span>
                 </label>
 
-                {footerContent.quickContact?.show && (
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 pl-6">
+                <label className="flex items-start gap-2 rounded-lg border border-gray-200 bg-white p-2.5 text-xs font-medium text-gray-700">
+                  <input
+                    type="checkbox"
+                    checked={theme.stickyHeader}
+                    onChange={(event) => update({ stickyHeader: event.target.checked })}
+                    className="mt-0.5 h-4 w-4 rounded border-gray-300"
+                  />
+                  <span>
+                    Keep header sticky
+                    <span className="block text-[11px] font-normal text-gray-500">
+                      Uncheck for tall mastheads.
+                    </span>
+                  </span>
+                </label>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                {(
+                  [
+                    { value: 'surface', label: 'Match canvas' },
+                    { value: 'primary', label: 'Brand color' },
+                    { value: 'custom', label: 'Custom color' },
+                  ] as Array<{ value: HeaderTone; label: string }>
+                ).map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    aria-pressed={theme.headerTone === option.value}
+                    onClick={() => update({ headerTone: option.value })}
+                    className={`${choiceClass(theme.headerTone === option.value)} px-3 py-2 text-center text-xs font-medium text-gray-900`}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+
+              {theme.headerTone === 'custom' && (
+                <ColorPicker
+                  label="Header background"
+                  help="Links automatically switch to high-contrast ink unless customized below."
+                  value={theme.headerColor}
+                  showReadability={false}
+                  onChange={(headerColor) => update({ headerColor })}
+                />
+              )}
+
+              <OptionalInkPicker
+                label="Header text ink"
+                help="Override nav and brand text color."
+                value={theme.headerTextColor}
+                autoColor={canvas.ink}
+                issue={issueFor('headerText')}
+                onChange={(headerTextColor) => update({ headerTextColor })}
+              />
+
+              <OptionalInkPicker
+                label="Active nav link color"
+                help="Highlight the current page link in a custom color instead of an underline."
+                value={theme.headerActiveColor}
+                autoColor={theme.accentColor}
+                showReadability={false}
+                onChange={(headerActiveColor) => update({ headerActiveColor })}
+              />
+            </div>
+          </EditorSection>
+
+          <EditorSection
+            title="Banners & decorative edges"
+            description="Optional announcement ribbons, scrolling marquees, and scalloped or wave trims."
+            defaultOpen={Boolean(announcement?.enabled || footerBanner?.enabled || theme.sectionEdge !== 'clean')}
+          >
+            <div className="space-y-5">
+              {announcement && onAnnouncementChange && (
+                <Group
+                  title="Header banner / announcement ribbon"
+                  hint="Optional display banner or scrolling ribbon at the top of every page."
+                >
+                  <BannerEditor
+                    toggleLabel="Show top / below-header banner"
+                    placeholder="New release live now"
+                    banner={announcement}
+                    allowPlacement
+                    onChange={onAnnouncementChange}
+                  />
+                </Group>
+              )}
+
+              {footerBanner && onFooterBannerChange && (
+                <Group
+                  title="Above-footer marquee / ribbon"
+                  hint="Optional scrolling ticker or statement strip right above your footer."
+                >
+                  <BannerEditor
+                    toggleLabel="Show above-footer marquee / ribbon"
+                    placeholder="Visit the shop or send a studio note"
+                    banner={footerBanner}
+                    allowPlacement={false}
+                    onChange={(next) => onFooterBannerChange({ ...next, placement: 'above-footer' })}
+                  />
+                </Group>
+              )}
+
+              <Group
+                title="Decorative divider edge"
+                hint="Optional scalloped, wave, or bold stripe trim under your header and/or above your footer."
+              >
+                <div className="grid grid-cols-2 gap-2">
+                  {EDGE_OPTIONS.map((option) => (
+                    <button
+                      key={option.value}
+                      type="button"
+                      aria-pressed={theme.sectionEdge === option.value}
+                      onClick={() => update({ sectionEdge: option.value })}
+                      className={`${choiceClass(theme.sectionEdge === option.value)} p-3`}
+                    >
+                      <p className="text-sm font-medium text-gray-900">{option.label}</p>
+                      <p className="mt-0.5 text-xs text-gray-600">{option.description}</p>
+                    </button>
+                  ))}
+                </div>
+
+                {theme.sectionEdge !== 'clean' && (
+                  <div className="space-y-3">
                     <div>
-                      <label className="block text-xs font-medium text-gray-700 mb-1">Form heading</label>
-                      <input
-                        type="text"
-                        value={footerContent.quickContact.heading}
-                        onChange={(event) => onFooterContentChange({
-                          ...footerContent,
-                          quickContact: { ...footerContent.quickContact, heading: event.target.value },
-                        })}
-                        placeholder="Let's chat!"
-                        className="w-full rounded-md border border-gray-300 px-2.5 py-1.5 text-xs"
-                      />
+                      <p className="text-xs font-medium text-gray-700 mb-1.5">Where to show edge</p>
+                      <div className="grid grid-cols-3 gap-2">
+                        {(
+                          [
+                            { value: 'header', label: 'Header only' },
+                            { value: 'footer', label: 'Footer only' },
+                            { value: 'both', label: 'Both' },
+                          ] as Array<{ value: SectionEdgePlacement; label: string }>
+                        ).map((option) => (
+                          <button
+                            key={option.value}
+                            type="button"
+                            aria-pressed={theme.sectionEdgePlacement === option.value}
+                            onClick={() => update({ sectionEdgePlacement: option.value })}
+                            className={`${choiceClass(theme.sectionEdgePlacement === option.value)} px-3 py-2 text-center text-xs font-medium text-gray-900`}
+                          >
+                            {option.label}
+                          </button>
+                        ))}
+                      </div>
                     </div>
-                    <div>
-                      <label className="block text-xs font-medium text-gray-700 mb-1">Button label</label>
-                      <input
-                        type="text"
-                        value={footerContent.quickContact.buttonLabel}
-                        onChange={(event) => onFooterContentChange({
-                          ...footerContent,
-                          quickContact: { ...footerContent.quickContact, buttonLabel: event.target.value },
-                        })}
-                        placeholder="Send"
-                        className="w-full rounded-md border border-gray-300 px-2.5 py-1.5 text-xs"
+
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-medium text-gray-700">Trim color</span>
+                        {theme.sectionEdgeColor && (
+                          <button
+                            type="button"
+                            onClick={() => update({ sectionEdgeColor: '' })}
+                            className="text-xs font-medium text-gray-600 hover:text-gray-900 underline"
+                          >
+                            Match header/footer automatically
+                          </button>
+                        )}
+                      </div>
+                      <ColorPicker
+                        label="Custom trim color (optional)"
+                        help="Pick any contrasting color for the divider trim."
+                        value={theme.sectionEdgeColor || resolvedHeaderBg}
+                        showReadability={false}
+                        onChange={(sectionEdgeColor) => update({ sectionEdgeColor })}
                       />
                     </div>
                   </div>
                 )}
+              </Group>
+            </div>
+          </EditorSection>
 
-                <label className="flex items-start gap-2 text-xs font-medium text-gray-800">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(footerContent.showContactDetails)}
-                    onChange={(event) => onFooterContentChange({
-                      ...footerContent,
-                      showContactDetails: event.target.checked,
-                    })}
-                    className="mt-0.5 h-4 w-4 rounded border-gray-300"
-                  />
-                  <span>
-                    Show direct contact details in footer
-                    <span className="block text-[11px] font-normal text-gray-500">
-                      Displays your studio email, Instagram handle, and location from Contact settings.
-                    </span>
-                  </span>
-                </label>
+          <EditorSection
+            id={cmsSectionElementId('identity', 'footer')}
+            title="Footer"
+            description="Layout, colors, visible sections, link headings, inline contact card, and optional feature callout."
+            defaultOpen
+          >
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-2">
+                {(
+                  [
+                    { value: 'columns', label: 'Multi-column', desc: 'Bio left, link columns right' },
+                    { value: 'centered', label: 'Centered boutique', desc: 'Stacked name, links & icons' },
+                  ] as Array<{ value: FooterLayout; label: string; desc: string }>
+                ).map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    aria-pressed={theme.footerLayout === option.value}
+                    onClick={() => update({ footerLayout: option.value })}
+                    className={`${choiceClass(theme.footerLayout === option.value)} p-3`}
+                  >
+                    <p className="text-sm font-medium text-gray-900">{option.label}</p>
+                    <p className="mt-0.5 text-xs text-gray-600">{option.desc}</p>
+                  </button>
+                ))}
               </div>
-            )}
-          </Group>
 
-          {footerBanner && onFooterBannerChange && (
-            <Group
-              title="Above-footer marquee / ribbon"
-              hint="Add a second scrolling ticker or closing statement strip right above your footer."
-            >
-              <BannerEditor
-                toggleLabel="Show above-footer marquee / ribbon"
-                placeholder="The Painted Farmers Market"
-                banner={footerBanner}
-                allowPlacement={false}
-                onChange={(next) => onFooterBannerChange({ ...next, placement: 'above-footer' })}
+              <div className="grid grid-cols-3 gap-2">
+                {(
+                  [
+                    { value: 'primary', label: 'Brand color' },
+                    { value: 'surface', label: 'Match canvas' },
+                    { value: 'custom', label: 'Custom color' },
+                  ] as Array<{ value: FooterTone; label: string }>
+                ).map((option) => (
+                  <button
+                    key={option.value}
+                    type="button"
+                    aria-pressed={theme.footerTone === option.value}
+                    onClick={() => update({ footerTone: option.value })}
+                    className={`${choiceClass(theme.footerTone === option.value)} px-3 py-2 text-center text-xs font-medium text-gray-900`}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+
+              {theme.footerTone === 'custom' && (
+                <ColorPicker
+                  label="Footer background"
+                  help="Footer links adapt for contrast automatically unless customized below."
+                  value={theme.footerColor}
+                  showReadability={false}
+                  onChange={(footerColor) => update({ footerColor })}
+                />
+              )}
+
+              <OptionalInkPicker
+                label="Footer text ink"
+                help="Override footer links and text color."
+                value={theme.footerTextColor}
+                autoColor={canvas.ink}
+                issue={issueFor('footerText')}
+                onChange={(footerTextColor) => update({ footerTextColor })}
               />
-            </Group>
-          )}
+
+              {footerContent && onFooterContentChange && (
+                <div className="space-y-4">
+                  <div className="rounded-lg border border-gray-200 bg-gray-50/70 p-3 space-y-2.5">
+                    <p className="text-xs font-semibold text-gray-800">Visible footer sections</p>
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      <label className="flex items-start gap-2 text-xs font-medium text-gray-800">
+                        <input
+                          type="checkbox"
+                          checked={footerContent.showBrandBlock ?? true}
+                          onChange={(event) => onFooterContentChange({
+                            ...footerContent,
+                            showBrandBlock: event.target.checked,
+                          })}
+                          className="mt-0.5 h-4 w-4 rounded border-gray-300"
+                        />
+                        <span>Show brand &amp; socials column</span>
+                      </label>
+
+                      <label className="flex items-start gap-2 text-xs font-medium text-gray-800">
+                        <input
+                          type="checkbox"
+                          checked={footerContent.showQuickLinks ?? true}
+                          onChange={(event) => onFooterContentChange({
+                            ...footerContent,
+                            showQuickLinks: event.target.checked,
+                          })}
+                          className="mt-0.5 h-4 w-4 rounded border-gray-300"
+                        />
+                        <span>Show quick links column</span>
+                      </label>
+
+                      <label className="flex items-start gap-2 text-xs font-medium text-gray-800">
+                        <input
+                          type="checkbox"
+                          checked={footerContent.showLegal ?? true}
+                          onChange={(event) => onFooterContentChange({
+                            ...footerContent,
+                            showLegal: event.target.checked,
+                          })}
+                          className="mt-0.5 h-4 w-4 rounded border-gray-300"
+                        />
+                        <span>Show legal links column</span>
+                      </label>
+
+                      <label className="flex items-start gap-2 text-xs font-medium text-gray-800">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(footerContent.showContactDetails)}
+                          onChange={(event) => onFooterContentChange({
+                            ...footerContent,
+                            showContactDetails: event.target.checked,
+                          })}
+                          className="mt-0.5 h-4 w-4 rounded border-gray-300"
+                        />
+                        <span>
+                          Show direct contact details
+                          <span className="block text-[11px] font-normal text-gray-500">
+                            Email, Instagram handle, and location.
+                          </span>
+                        </span>
+                      </label>
+                    </div>
+                    <div className="grid grid-cols-1 gap-3 border-t border-gray-200 pt-2.5 sm:grid-cols-2">
+                      {(footerContent.showQuickLinks ?? true) && (
+                        <label className="block text-xs font-medium text-gray-700">
+                          Quick links heading
+                          <input
+                            type="text"
+                            value={footerContent.quickLinksHeading ?? ''}
+                            onChange={(event) => onFooterContentChange({
+                              ...footerContent,
+                              quickLinksHeading: event.target.value,
+                            })}
+                            className="mt-1 block h-9 w-full rounded-md border border-gray-300 bg-white px-2.5 text-sm text-gray-900"
+                          />
+                        </label>
+                      )}
+                      {(footerContent.showLegal ?? true) && (
+                        <label className="block text-xs font-medium text-gray-700">
+                          Legal heading
+                          <input
+                            type="text"
+                            value={footerContent.legalHeading ?? ''}
+                            onChange={(event) => onFooterContentChange({
+                              ...footerContent,
+                              legalHeading: event.target.value,
+                            })}
+                            className="mt-1 block h-9 w-full rounded-md border border-gray-300 bg-white px-2.5 text-sm text-gray-900"
+                          />
+                        </label>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="rounded-lg border border-gray-200 bg-gray-50/70 p-3 space-y-3">
+                    <label className="flex items-start gap-2 text-xs font-medium text-gray-800">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(footerContent.quickContact?.show)}
+                        onChange={(event) => onFooterContentChange({
+                          ...footerContent,
+                          quickContact: {
+                            heading: footerContent.quickContact?.heading ?? '',
+                            buttonLabel: footerContent.quickContact?.buttonLabel || 'Send',
+                            cardColor: footerContent.quickContact?.cardColor ?? '',
+                            show: event.target.checked,
+                          },
+                        })}
+                        className="mt-0.5 h-4 w-4 rounded border-gray-300"
+                      />
+                      <span>
+                        Show inline quick contact form in footer
+                        <span className="block text-[11px] font-normal text-gray-500">
+                          Adds a compact message form directly inside your footer.
+                        </span>
+                      </span>
+                    </label>
+
+                    {footerContent.quickContact?.show && (
+                      <div className="space-y-3 pl-6">
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                          <div>
+                            <label className="block text-xs font-medium text-gray-700 mb-1">Form heading</label>
+                            <input
+                              type="text"
+                              value={footerContent.quickContact.heading}
+                              onChange={(event) => onFooterContentChange({
+                                ...footerContent,
+                                quickContact: { ...footerContent.quickContact, heading: event.target.value },
+                              })}
+                              placeholder="Send a note"
+                              className="w-full rounded-md border border-gray-300 bg-white px-2.5 py-1.5 text-xs"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-medium text-gray-700 mb-1">Button label</label>
+                            <input
+                              type="text"
+                              value={footerContent.quickContact.buttonLabel}
+                              onChange={(event) => onFooterContentChange({
+                                ...footerContent,
+                                quickContact: { ...footerContent.quickContact, buttonLabel: event.target.value },
+                              })}
+                              placeholder="Send"
+                              className="w-full rounded-md border border-gray-300 bg-white px-2.5 py-1.5 text-xs"
+                            />
+                          </div>
+                        </div>
+
+                        <OptionalInkPicker
+                          label="Form card background"
+                          help="Use subtle tinted footer surface, or pick a bold contrasting card color."
+                          value={footerContent.quickContact.cardColor || ''}
+                          autoColor={theme.primaryColor}
+                          showReadability={false}
+                          onChange={(cardColor) => onFooterContentChange({
+                            ...footerContent,
+                            quickContact: { ...footerContent.quickContact, cardColor },
+                          })}
+                        />
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="rounded-lg border border-gray-200 bg-gray-50/70 p-3 space-y-3">
+                    <label className="flex items-start gap-2 text-xs font-medium text-gray-800">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(footerContent.extraColumn.show)}
+                        onChange={(event) => onFooterContentChange({
+                          ...footerContent,
+                          extraColumn: { ...footerContent.extraColumn, show: event.target.checked },
+                        })}
+                        className="mt-0.5 h-4 w-4 rounded border-gray-300"
+                      />
+                      <span>
+                        Show footer feature callout block
+                        <span className="block text-[11px] font-normal text-gray-500">
+                          Add an image badge, club promo, or studio hours beside your contact details.
+                        </span>
+                      </span>
+                    </label>
+
+                    {footerContent.extraColumn.show && (
+                      <div className="space-y-3 pl-6">
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                          <div>
+                            <label className="block text-xs font-medium text-gray-700 mb-1">Callout heading</label>
+                            <input
+                              type="text"
+                              value={footerContent.extraColumn.heading}
+                              onChange={(event) => onFooterContentChange({
+                                ...footerContent,
+                                extraColumn: { ...footerContent.extraColumn, heading: event.target.value },
+                              })}
+                              placeholder="Optional heading"
+                              className="w-full rounded-md border border-gray-300 bg-white px-2.5 py-1.5 text-xs"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-medium text-gray-700 mb-1">Image crop</label>
+                            <select
+                              value={footerContent.extraColumn.imageShape || 'rounded'}
+                              onChange={(event) => onFooterContentChange({
+                                ...footerContent,
+                                extraColumn: {
+                                  ...footerContent.extraColumn,
+                                  imageShape: event.target.value as 'rounded' | 'circle' | 'square',
+                                },
+                              })}
+                              className="w-full rounded-md border border-gray-300 bg-white px-2.5 py-1.5 text-xs"
+                            >
+                              <option value="rounded">Rounded rectangle</option>
+                              <option value="circle">Circle badge</option>
+                              <option value="square">Square</option>
+                            </select>
+                          </div>
+                        </div>
+                        <HtmlField
+                          label="Callout text"
+                          value={footerContent.extraColumn.bodyHtml}
+                          onChange={(bodyHtml) => onFooterContentChange({
+                            ...footerContent,
+                            extraColumn: { ...footerContent.extraColumn, bodyHtml },
+                          })}
+                        />
+                        <MediaImageField
+                          label="Callout image (optional)"
+                          value={footerContent.extraColumn.image || ''}
+                          onChange={(image) => onFooterContentChange({
+                            ...footerContent,
+                            extraColumn: { ...footerContent.extraColumn, image },
+                          })}
+                          help="Displays beside or above your callout text and button."
+                        />
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                          <div>
+                            <label className="block text-xs font-medium text-gray-700 mb-1">Button label (optional)</label>
+                            <input
+                              type="text"
+                              value={footerContent.extraColumn.ctaLabel || ''}
+                              onChange={(event) => onFooterContentChange({
+                                ...footerContent,
+                                extraColumn: { ...footerContent.extraColumn, ctaLabel: event.target.value },
+                              })}
+                              placeholder="Join now"
+                              className="w-full rounded-md border border-gray-300 bg-white px-2.5 py-1.5 text-xs"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-medium text-gray-700 mb-1">Button link</label>
+                            <input
+                              type="text"
+                              value={footerContent.extraColumn.ctaHref || ''}
+                              onChange={(event) => onFooterContentChange({
+                                ...footerContent,
+                                extraColumn: { ...footerContent.extraColumn, ctaHref: event.target.value },
+                              })}
+                              placeholder="/shop or https://..."
+                              className="w-full rounded-md border border-gray-300 bg-white px-2.5 py-1.5 text-xs"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          </EditorSection>
         </div>
       )}
 

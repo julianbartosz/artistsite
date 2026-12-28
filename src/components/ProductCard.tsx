@@ -52,7 +52,7 @@ export function ShopProductCard({ product, inventory, priority = false, layout }
   const featuredBadgeLabel = (layout?.featuredBadgeLabel ?? 'Featured').trim();
   const showHoverAddToCart = showAddToCart && addToCartStyle === 'hover';
   const showBelowAddToCart = showAddToCart && addToCartStyle !== 'hover';
-  const showCornerSoldBadge = showSoldBadge && product.availability !== 'available' && !showStockBadge && !showAddToCart;
+  const showCornerSoldBadge = showSoldBadge && product.availability !== 'available' && !showStockBadge && (!showAddToCart || showHoverAddToCart);
 
   const isOutOfStock =
     product.availability !== 'available'
@@ -95,6 +95,8 @@ export function ShopProductCard({ product, inventory, priority = false, layout }
           priority={priority}
           hoverSwap
           naturalAspect={isNaturalAspect}
+          photoShape={layout?.imageShape}
+          photoFrame={layout?.photoFrame}
           className={`brand-card-media relative ${aspectClass} bg-surface-sunken flex-shrink-0 overflow-hidden`}
           imageClassName={`${fitClass} motion-media motion-reduce:transform-none`}
           sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"

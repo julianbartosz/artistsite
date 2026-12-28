@@ -1,5 +1,6 @@
 'use client';
 
+import type React from 'react';
 import { useEffect, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import { ChevronDown } from 'lucide-react';
@@ -12,7 +13,7 @@ import {
   type ValidationErrors,
 } from '@/lib/form-validation';
 import type { ContactPageContent } from '@/lib/site-content-shared';
-import { defaultInquiryType, htmlHasVisibleText, instagramProfileHref, visibleInquiryTypes } from '@/lib/site-content-shared';
+import { buildSurfaceStyleVars, defaultInquiryType, htmlHasVisibleText, instagramProfileHref, listingHeroPaddingClass, visibleInquiryTypes } from '@/lib/site-content-shared';
 import CmsEditAnchor from '@/components/admin/CmsEditAnchor';
 import OptimizedImage from '@/components/OptimizedImage';
 
@@ -215,15 +216,23 @@ export default function ContactPageClient({
 
   const getFieldError = (field: string) => (touched[field] && errors[field] ? errors[field] : '');
 
+  const pageCanvasStyle = buildSurfaceStyleVars(pageContent.canvasColor, { includePageSurface: true }) as React.CSSProperties | undefined;
+
   return (
-    <div className="min-h-screen bg-surface text-ink">
-      <section className="relative group bg-surface-muted border-b border-theme-border section-space-tight">
-        <CmsEditAnchor targetKey="contact:header" />
-        <div className="max-w-4xl mx-auto px-6 text-center">
-          <h1 className="text-4xl font-bold text-heading mb-4">{pageContent.header.title}</h1>
-          <p className="text-lg text-ink-muted max-w-2xl mx-auto">{pageContent.header.subtitle}</p>
-        </div>
-      </section>
+    <div className="min-h-screen bg-surface text-ink" style={pageCanvasStyle}>
+      {(pageContent.header.title.trim() || pageContent.header.subtitle.trim()) && (
+        <section className={`relative group bg-surface-muted border-b border-theme-border ${listingHeroPaddingClass(pageContent.header.height ?? 'compact')}`}>
+          <CmsEditAnchor targetKey="contact:header" />
+          <div className={`max-w-4xl mx-auto px-6 ${pageContent.header.align === 'left' ? 'text-left' : 'text-center'}`}>
+            {pageContent.header.title.trim() && (
+              <h1 className="text-4xl font-bold text-heading mb-4">{pageContent.header.title}</h1>
+            )}
+            {pageContent.header.subtitle.trim() && (
+              <p className={`text-lg text-ink-muted max-w-2xl ${pageContent.header.align === 'left' ? '' : 'mx-auto'}`}>{pageContent.header.subtitle}</p>
+            )}
+          </div>
+        </section>
+      )}
 
       <div className="max-w-7xl mx-auto px-6 py-10 md:py-16">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-10 lg:gap-16">

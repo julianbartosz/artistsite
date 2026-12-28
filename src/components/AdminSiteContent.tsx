@@ -1,20 +1,22 @@
 'use client';
 
 import React, { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
-import { Maximize2, Minimize2, Monitor, Plus, Smartphone, Tablet } from 'lucide-react';
-import { CheckboxField, EditorSection, HtmlField, ReorderButtons, SelectField, TextAreaField, TextField, reorder } from '@/components/admin/EditorFields';
+import { Maximize2, Minimize2, Monitor, Palette, Plus, Smartphone, Tablet } from 'lucide-react';
+import { CheckboxField, EditorSection, HtmlField, OptionalColorField, PhotoStyleFields, ReorderButtons, SelectField, TextAreaField, TextField, reorder } from '@/components/admin/EditorFields';
 import { IntegerField } from '@/components/admin/StudioFormFields';
 import SiteAppearancePanel, { type AppearanceTab } from '@/components/admin/SiteAppearancePanel';
-import CustomPageEditor from '@/components/admin/CustomPageEditor';
+import CustomPageEditor, { CustomBlocksBuilder, customBlockSummary } from '@/components/admin/CustomPageEditor';
+import GalleryField from '@/components/admin/GalleryField';
 import MediaImageField from '@/components/admin/MediaImageField';
-import SketchbooksEditor from '@/components/admin/SketchbooksEditor';
 import { useUnsavedChangesGuard } from '@/components/admin/useUnsavedChangesGuard';
 import { cmsSectionElementId } from '@/lib/cms-edit-map';
 import { PRODUCT_IMAGE_FALLBACK } from '@/lib/commerce';
 import type {
   ContactInquiryType,
   CustomPageContent,
+  HomeOrderItem,
   NavItem,
   PortfolioCategory,
   SiteContentByPage,
@@ -24,7 +26,8 @@ import type {
 import {
   LEGAL_PAGES,
   PAGE_SCHEMAS,
-  PORTFOLIO_CATEGORY_STARTERS,
+  PHOTO_ASPECT_OVERRIDE_OPTIONS,
+  PHOTO_FIT_OVERRIDE_OPTIONS,
   SITE_CONTENT_DEFAULTS,
   SITE_CONTENT_PAGES,
   SITE_CONTENT_PREVIEW_HREF,
@@ -32,13 +35,19 @@ import {
   customNavKey,
   customPageIdFromNavKey,
   findSimilarCategoryMatch,
+  homeBlockIdFromOrderKey,
+  homeBlockOrderKey,
   isCustomNavKey,
+  isHomeBlockOrderKey,
   mergePortfolioCategoriesFromTags,
+  normalizeHomeSectionOrder,
   normalizePortfolioCategoryKey,
   syncNavigationWithCustomPages,
   uniqueCustomPageSlug,
   type HomeSectionKey,
   type LegalPageKey,
+  type PhotoAspectOverride,
+  type PhotoFitOverride,
 } from '@/lib/site-content-shared';
 
 const EMPTY_LEGAL_PAGES: Record<LegalPageKey, string> = Object.fromEntries(
@@ -131,11 +140,11 @@ type PreviewRouteKey = Exclude<BuiltInEditorPage, 'identity'> | `custom:${string
 
 const PAGE_TABS: Array<{ key: BuiltInEditorPage; label: string; description: string }> = [
   { key: 'identity', label: 'Site Design', description: 'Colors, typography, header & footer, photo framing, studio identity, and navigation.' },
-  { key: 'home', label: 'Home', description: 'Homepage layout, top banner, blocks, artwork spotlight, about, updates preview, and newsletter.' },
+  { key: 'home', label: 'Home', description: 'Homepage sections, custom color blocks, hero banner, featured works, about, updates, and newsletter.' },
   { key: 'bio', label: 'Bio', description: 'How you present yourself — narrative structure, statement, optional CV sections, and portraits.' },
   { key: 'contact', label: 'Contact', description: 'Form labels, inquiry types, sidebar copy, and response details.' },
-  { key: 'portfolio', label: 'Portfolio', description: 'Grid layout, interactive sketchbooks, image framing, and categories.' },
-  { key: 'shop', label: 'Shop', description: 'Grid and filters, shop copy, search placeholder, and purchase-information blocks.' },
+  { key: 'portfolio', label: 'Portfolio', description: 'Grid layout, page colors, image framing, and categories.' },
+  { key: 'shop', label: 'Shop', description: 'Grid and filters, page colors, shop copy, and purchase-information blocks.' },
   { key: 'blog', label: 'Updates', description: 'Public feed, studio/journal filters, collector-only section, and subscribe links.' },
 ];
 
@@ -353,9 +362,6 @@ function PortfolioCategoryEditor({
     setDraftLabel('');
   }
 
-  const unusedStarters = PORTFOLIO_CATEGORY_STARTERS.filter(
-    (starter) => !items.some((item) => normalizePortfolioCategoryKey(item.key) === normalizePortfolioCategoryKey(starter)),
-  );
   const importableCount = mergePortfolioCategoriesFromTags(items, artworkTags).length - items.length;
   const similarCategory = findSimilarCategoryMatch(
     draftLabel,
@@ -369,22 +375,8 @@ function PortfolioCategoryEditor({
       </p>
       {items.length === 0 && (
         <p className="text-sm text-gray-500">
-          No categories yet. Add a few below, or import tags already on your artworks.
+          No categories yet. Type any category below, or import tags already on your artworks.
         </p>
-      )}
-      {unusedStarters.length > 0 && (
-        <div className="flex flex-wrap gap-2">
-          {unusedStarters.map((starter) => (
-            <button
-              key={starter}
-              type="button"
-              onClick={() => addCategory(starter)}
-              className="rounded-md border border-gray-300 bg-white px-2.5 py-1 text-xs font-medium text-gray-700 hover:bg-gray-50"
-            >
-              + {starter}
-            </button>
-          ))}
-        </div>
       )}
       {artworkTags.length > 0 && (
         <button
@@ -481,7 +473,11 @@ const PREVIEW_ROUTES: Array<{ page: Exclude<BuiltInEditorPage, 'identity'>; labe
   { page: 'blog', label: 'Updates', href: SITE_CONTENT_PREVIEW_HREF.blog },
 ];
 
-export default function AdminSiteContent() {
+type AdminSiteContentProps = {
+  onOpenStudioTab?: (tab: string, options?: { view?: string }) => void;
+};
+
+export default function AdminSiteContent({ onOpenStudioTab }: AdminSiteContentProps = {}) {
   const searchParams = useSearchParams();
   const [activePage, setActivePage] = useState<ActiveEditorTab>('identity');
   const [designTab, setDesignTab] = useState<AppearanceTab>('colors');
@@ -504,10 +500,12 @@ export default function AdminSiteContent() {
   const previewIframeRef = useRef<HTMLIFrameElement | null>(null);
   const previewScrollRef = useRef<number>(0);
   const hasPreviewDraftRef = useRef(false);
+  const lastSyncedSearchRef = useRef<string | null>(null);
 
   const selectPageTab = useCallback((page: ActiveEditorTab, section?: string) => {
     setActivePage(page);
     if (page !== 'identity') {
+      previewScrollRef.current = 0;
       setPreviewRoute(page);
     } else if (section === 'navigation' || section === 'legal') {
       setDesignTab('identity');
@@ -527,8 +525,9 @@ export default function AdminSiteContent() {
     } else {
       params.delete('section');
     }
-    const nextUrl = `/admin?${params.toString()}`;
-    window.history.replaceState(null, '', nextUrl);
+    const query = params.toString();
+    lastSyncedSearchRef.current = query;
+    window.history.replaceState(null, '', `/admin?${query}`);
   }, []);
 
   const isPreviewExpanded = previewOpen && previewViewport !== 'mobile';
@@ -630,27 +629,35 @@ export default function AdminSiteContent() {
     }
   }
 
+  const searchParamsKey = searchParams.toString();
   useEffect(() => {
-    const page = searchParams.get('page');
+    if (lastSyncedSearchRef.current === searchParamsKey) return;
+    lastSyncedSearchRef.current = searchParamsKey;
+
+    const params = new URLSearchParams(searchParamsKey);
+    const page = params.get('page');
     if (page) {
       if (isCustomNavKey(page)) {
         setActivePage(page);
+        previewScrollRef.current = 0;
         setPreviewRoute(page);
       } else if (SITE_CONTENT_PAGES.includes(page as SiteContentPage) && page !== 'customPages') {
         const nextPage = page as BuiltInEditorPage;
         setActivePage(nextPage);
         if (nextPage !== 'identity') {
+          previewScrollRef.current = 0;
           setPreviewRoute(nextPage);
         }
       }
     }
-    const section = searchParams.get('section');
-    if (page === 'identity' || (!page && activePage === 'identity')) {
+    const section = params.get('section');
+    if (page === 'identity' || !page) {
       if (section === 'navigation' || section === 'legal') setDesignTab('identity');
       else if (section === 'footer') setDesignTab('chrome');
+      else if (section === 'cards') setDesignTab('cards');
       else if (section === 'branding') setDesignTab('colors');
     }
-  }, [searchParams, activePage]);
+  }, [searchParamsKey]);
 
   useEffect(() => {
     const section = searchParams.get('section');
@@ -977,26 +984,39 @@ export default function AdminSiteContent() {
   };
 
   return (
-    <div className="space-y-5" data-testid="site-content-editor">
-      <div className="flex flex-wrap items-center gap-2">
-        {PAGE_TABS.map((tab) => {
+    <div className="space-y-4" data-testid="site-content-editor">
+      <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-gray-200 bg-gray-50/80 p-1.5">
+        {PAGE_TABS.map((tab, index) => {
           const tabDirty = dirtyPages.includes(tab.key);
+          const isDesign = tab.key === 'identity';
+          const selected = activePage === tab.key;
           return (
-            <button
-              key={tab.key}
-              type="button"
-              onClick={() => selectPageTab(tab.key)}
-              aria-current={activePage === tab.key ? 'page' : undefined}
-              className={`inline-flex items-center gap-2 rounded-md px-4 py-2 text-sm font-medium ${activePage === tab.key ? 'bg-gray-900 text-white' : 'bg-white border border-gray-300 text-gray-700 hover:bg-gray-50'}`}
-            >
-              {tab.label}
-              {tabDirty && (
-                <>
-                  <span className="h-1.5 w-1.5 rounded-full bg-amber-500" aria-hidden />
-                  <span className="sr-only">(unsaved changes)</span>
-                </>
+            <React.Fragment key={tab.key}>
+              <button
+                type="button"
+                onClick={() => selectPageTab(tab.key)}
+                aria-current={selected ? 'page' : undefined}
+                className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
+                  selected
+                    ? 'bg-gray-900 text-white shadow-sm'
+                    : isDesign
+                      ? 'bg-white border border-gray-300 text-gray-900 hover:bg-gray-100'
+                      : 'text-gray-700 hover:bg-white hover:text-gray-900'
+                }`}
+              >
+                {isDesign && <Palette className="h-3.5 w-3.5" aria-hidden="true" />}
+                {tab.label}
+                {tabDirty && (
+                  <>
+                    <span className="h-1.5 w-1.5 rounded-full bg-amber-500" aria-hidden />
+                    <span className="sr-only">(unsaved changes)</span>
+                  </>
+                )}
+              </button>
+              {index === 0 && (
+                <span className="mx-1 h-5 w-px bg-gray-300 hidden sm:inline-block" aria-hidden="true" />
               )}
-            </button>
+            </React.Fragment>
           );
         })}
 
@@ -1014,7 +1034,7 @@ export default function AdminSiteContent() {
               type="button"
               onClick={() => selectPageTab(tabKey)}
               aria-current={selected ? 'page' : undefined}
-              className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-2 text-sm font-medium ${selected ? 'bg-gray-900 text-white' : 'bg-white border border-gray-300 text-gray-700 hover:bg-gray-50'}`}
+              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${selected ? 'bg-gray-900 text-white shadow-sm' : 'text-gray-700 hover:bg-white hover:text-gray-900'}`}
             >
               <span className="max-w-[11rem] truncate">{customPage.title || 'Untitled page'}</span>
               {customPage.status === 'draft' && (
@@ -1036,9 +1056,9 @@ export default function AdminSiteContent() {
           type="button"
           onClick={handleCreateCustomPage}
           data-testid="new-custom-page-button"
-          className="inline-flex items-center gap-1.5 rounded-md border border-dashed border-gray-400 bg-white px-3.5 py-2 text-sm font-medium text-gray-700 hover:border-gray-900 hover:text-gray-900"
+          className="ml-auto inline-flex items-center gap-1 rounded-md border border-dashed border-gray-400 bg-white px-3 py-1.5 text-xs sm:text-sm font-medium text-gray-700 hover:border-gray-900 hover:text-gray-900"
         >
-          <Plus className="h-4 w-4" aria-hidden="true" />
+          <Plus className="h-3.5 w-3.5" aria-hidden="true" />
           New page
         </button>
       </div>
@@ -1122,13 +1142,30 @@ export default function AdminSiteContent() {
                       <div className="md:col-span-2">
                         <TextField label="Footer note" value={content.identity.footerTagline} onChange={(value) => setContent({ ...content, identity: { ...content.identity, footerTagline: value } })} />
                       </div>
-                      <div className="md:col-span-2">
+                      <div className="md:col-span-2 space-y-3">
                         <MediaImageField
                           label="Logo (optional)"
                           value={content.identity.logoImage}
                           onChange={(value) => setContent({ ...content, identity: { ...content.identity, logoImage: value } })}
-                          help="A signature or wordmark shown in place of your name in the header. A transparent PNG or WebP works best."
+                          help="Upload a signature, icon emblem, or wordmark. A transparent PNG or WebP works best."
                         />
+                        {content.identity.logoImage.trim() && (
+                          <SelectField
+                            label="Logo display in header"
+                            value={content.identity.logoDisplay ?? 'logo-only'}
+                            onChange={(value) => setContent({
+                              ...content,
+                              identity: {
+                                ...content.identity,
+                                logoDisplay: value as 'logo-only' | 'logo-with-name',
+                              },
+                            })}
+                            options={[
+                              { value: 'logo-only', label: 'Logo only (replaces text name)' },
+                              { value: 'logo-with-name', label: 'Logo emblem + site name together' },
+                            ]}
+                          />
+                        )}
                       </div>
                     </div>
                   </EditorSection>
@@ -1160,20 +1197,15 @@ export default function AdminSiteContent() {
                         />
                       )}
                     />
-                    <div id={cmsSectionElementId('identity', 'footer')} className="space-y-4 border-t border-gray-100 pt-4">
-                      <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">Footer columns &amp; callout</p>
-                      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                        <TextField label="Quick links heading" value={content.identity.footer.quickLinksHeading} onChange={(value) => setContent({ ...content, identity: { ...content.identity, footer: { ...content.identity.footer, quickLinksHeading: value } } })} />
-                        <TextField label="Legal heading" value={content.identity.footer.legalHeading} onChange={(value) => setContent({ ...content, identity: { ...content.identity, footer: { ...content.identity.footer, legalHeading: value } } })} />
-                      </div>
-                      <CheckboxField label="Show legal links" checked={content.identity.footer.showLegal} onChange={(value) => setContent({ ...content, identity: { ...content.identity, footer: { ...content.identity.footer, showLegal: value } } })} />
-                      <CheckboxField label="Show extra footer column / callout" checked={content.identity.footer.extraColumn.show} onChange={(value) => setContent({ ...content, identity: { ...content.identity, footer: { ...content.identity.footer, extraColumn: { ...content.identity.footer.extraColumn, show: value } } } })} />
-                      {content.identity.footer.extraColumn.show && (
-                        <>
-                          <TextField label="Extra column heading" value={content.identity.footer.extraColumn.heading} onChange={(value) => setContent({ ...content, identity: { ...content.identity, footer: { ...content.identity.footer, extraColumn: { ...content.identity.footer.extraColumn, heading: value } } } })} help="For example: Print Club, Studio hours, or Visit us." />
-                          <HtmlField label="Extra column body" value={content.identity.footer.extraColumn.bodyHtml} onChange={(value) => setContent({ ...content, identity: { ...content.identity, footer: { ...content.identity.footer, extraColumn: { ...content.identity.footer.extraColumn, bodyHtml: value } } } })} />
-                        </>
-                      )}
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 pt-3 text-xs text-gray-600">
+                      <span>Footer layout, headings, colors &amp; contact form live in Header &amp; Footer.</span>
+                      <button
+                        type="button"
+                        onClick={() => selectPageTab('identity', 'footer')}
+                        className="font-medium text-primary hover:underline"
+                      >
+                        Open Footer settings →
+                      </button>
                     </div>
                   </EditorSection>
                   <EditorSection title="Legal pages" id={cmsSectionElementId('identity', 'legal')}>
@@ -1193,68 +1225,155 @@ export default function AdminSiteContent() {
 
         {activePage === 'home' && (
           <div className="space-y-4">
-            <p className="text-sm text-gray-600">
-              Colors, type, header, and motion are in{' '}
-              <button
-                type="button"
-                onClick={() => selectPageTab('identity', 'branding')}
-                className="font-medium text-primary hover:underline"
-              >
-                Site Design
-              </button>
-              .
-            </p>
             <EditorSection title="Homepage sections & order" defaultOpen>
-              <p className="text-sm text-gray-600">Turn any block on or off and place them in any order — including putting your gallery or story above the hero.</p>
+              <p className="text-sm text-gray-600">Turn built-in sections on or off and place any section or custom color block in any order.</p>
               <div className="space-y-2.5">
-                {content.home.sectionOrder.map((sectionKey, index) => {
-                  const visible = homeSectionIsVisible(content.home, sectionKey);
-                  const setVisible = (checked: boolean) => {
-                    if (sectionKey === 'hero') {
-                      setContent({ ...content, home: { ...content.home, hero: { ...content.home.hero, showSection: checked } } });
-                    } else if (sectionKey === 'featured') {
-                      setContent({ ...content, home: { ...content.home, featured: { ...content.home.featured, showSection: checked } } });
-                    } else if (sectionKey === 'about') {
-                      setContent({ ...content, home: { ...content.home, about: { ...content.home.about, showSection: checked } } });
-                    } else if (sectionKey === 'blog') {
-                      setContent({ ...content, home: { ...content.home, blog: { ...content.home.blog, showSection: checked } } });
-                    } else {
-                      setContent({ ...content, home: { ...content.home, newsletter: { ...content.home.newsletter, showSection: checked } } });
-                    }
-                  };
-                  return (
-                    <div key={sectionKey} className="flex items-center justify-between gap-3 rounded-md border border-gray-200 px-3 py-2.5">
-                      <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-sm font-medium text-gray-900">
-                        <input
-                          type="checkbox"
-                          checked={visible}
-                          onChange={(event) => setVisible(event.target.checked)}
-                          className="h-4 w-4 rounded border-gray-300"
-                        />
-                        <span className={visible ? 'text-gray-900' : 'text-gray-500'}>{HOME_SECTION_LABELS[sectionKey]}</span>
-                        {!visible && (
-                          <span className="rounded bg-gray-100 px-2 py-0.5 text-xs font-normal text-gray-500">Hidden</span>
-                        )}
-                      </label>
-                      <div className="flex gap-2">
-                        <ReorderButtons
-                          name={HOME_SECTION_LABELS[sectionKey]}
-                          index={index}
-                          count={content.home.sectionOrder.length}
-                          onMove={(direction) => setContent({
-                            ...content,
-                            home: {
-                              ...content.home,
-                              layoutTemplate: 'classic',
-                              sectionOrder: reorder(content.home.sectionOrder, index, direction),
-                            },
-                          })}
-                        />
-                      </div>
-                    </div>
+                {(() => {
+                  const blocks = content.home.blocks ?? [];
+                  const blocksById = new Map(blocks.map((block) => [block.id, block]));
+                  const orderedItems: HomeOrderItem[] = normalizeHomeSectionOrder(
+                    content.home.sectionOrder,
+                    blocks.map((block) => block.id),
                   );
-                })}
+                  return orderedItems.map((orderKey, index) => {
+                    if (isHomeBlockOrderKey(orderKey)) {
+                      const blockId = homeBlockIdFromOrderKey(orderKey);
+                      const block = blockId ? blocksById.get(blockId) : undefined;
+                      if (!block) return null;
+                      const label = customBlockSummary(block);
+                      return (
+                        <div key={orderKey} className="flex items-center justify-between gap-3 rounded-md border border-gray-200 bg-gray-50/50 px-3 py-2.5">
+                          <div className="flex min-w-0 flex-1 items-center gap-2 text-sm font-medium text-gray-900">
+                            <span className="shrink-0 rounded bg-gray-200 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-gray-700">
+                              Block
+                            </span>
+                            <span className="truncate">{label}</span>
+                          </div>
+                          <div className="flex gap-2">
+                            <ReorderButtons
+                              name={label}
+                              index={index}
+                              count={orderedItems.length}
+                              onMove={(direction) => setContent({
+                                ...content,
+                                home: {
+                                  ...content.home,
+                                  layoutTemplate: 'classic',
+                                  sectionOrder: reorder(orderedItems, index, direction),
+                                },
+                              })}
+                            />
+                          </div>
+                        </div>
+                      );
+                    }
+
+                    const visible = homeSectionIsVisible(content.home, orderKey);
+                    const setVisible = (checked: boolean) => {
+                      if (orderKey === 'hero') {
+                        setContent({ ...content, home: { ...content.home, hero: { ...content.home.hero, showSection: checked } } });
+                      } else if (orderKey === 'featured') {
+                        setContent({ ...content, home: { ...content.home, featured: { ...content.home.featured, showSection: checked } } });
+                      } else if (orderKey === 'about') {
+                        setContent({ ...content, home: { ...content.home, about: { ...content.home.about, showSection: checked } } });
+                      } else if (orderKey === 'blog') {
+                        setContent({ ...content, home: { ...content.home, blog: { ...content.home.blog, showSection: checked } } });
+                      } else {
+                        setContent({ ...content, home: { ...content.home, newsletter: { ...content.home.newsletter, showSection: checked } } });
+                      }
+                    };
+                    return (
+                      <div key={orderKey} className="flex items-center justify-between gap-3 rounded-md border border-gray-200 px-3 py-2.5">
+                        <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 text-sm font-medium text-gray-900">
+                          <input
+                            type="checkbox"
+                            checked={visible}
+                            onChange={(event) => setVisible(event.target.checked)}
+                            className="h-4 w-4 rounded border-gray-300"
+                          />
+                          <span className={visible ? 'text-gray-900' : 'text-gray-500'}>{HOME_SECTION_LABELS[orderKey]}</span>
+                          {!visible && (
+                            <span className="rounded bg-gray-100 px-2 py-0.5 text-xs font-normal text-gray-500">Hidden</span>
+                          )}
+                        </label>
+                        <div className="flex gap-2">
+                          <ReorderButtons
+                            name={HOME_SECTION_LABELS[orderKey]}
+                            index={index}
+                            count={orderedItems.length}
+                            onMove={(direction) => setContent({
+                              ...content,
+                              home: {
+                                ...content.home,
+                                layoutTemplate: 'classic',
+                                sectionOrder: reorder(orderedItems, index, direction),
+                              },
+                            })}
+                          />
+                        </div>
+                      </div>
+                    );
+                  });
+                })()}
               </div>
+            </EditorSection>
+            <EditorSection title="Custom sections & color blocks" defaultOpen={(content.home.blocks ?? []).length > 0}>
+              <CustomBlocksBuilder
+                blocks={content.home.blocks ?? []}
+                heading="Custom homepage blocks"
+                description="Add color-blocked photo galleries, scrolling marquees, story cards, scalloped dividers, or live grids. Reorder them anywhere on the page above."
+                emptyMessage="No custom homepage blocks yet — pick any block below to compose your homepage."
+                contextTitle="Home"
+                showReorder={false}
+                onChange={(updater) => setContent((prev) => {
+                  if (!prev) return prev;
+                  const nextBlocks = updater(prev.home.blocks ?? []);
+                  return {
+                    ...prev,
+                    home: {
+                      ...prev.home,
+                      blocks: nextBlocks,
+                      sectionOrder: normalizeHomeSectionOrder(
+                        prev.home.sectionOrder,
+                        nextBlocks.map((block) => block.id),
+                      ),
+                    },
+                  };
+                })}
+                onBlockAdded={(created) => setContent((prev) => {
+                  if (!prev) return prev;
+                  const blockKey = homeBlockOrderKey(created.id);
+                  const currentOrder = prev.home.sectionOrder.includes(blockKey)
+                    ? prev.home.sectionOrder
+                    : [...prev.home.sectionOrder, blockKey];
+                  return {
+                    ...prev,
+                    home: {
+                      ...prev.home,
+                      sectionOrder: currentOrder,
+                    },
+                  };
+                })}
+                onBlockRemoved={(removed) => setContent((prev) => {
+                  if (!prev) return prev;
+                  const blockKey = homeBlockOrderKey(removed.id);
+                  return {
+                    ...prev,
+                    home: {
+                      ...prev.home,
+                      sectionOrder: prev.home.sectionOrder.filter((entry) => entry !== blockKey),
+                    },
+                  };
+                })}
+              />
+            </EditorSection>
+            <EditorSection title="Page background override" defaultOpen={Boolean(content.home.canvasColor?.trim())}>
+              <OptionalColorField
+                label="Home page background override (optional)"
+                value={content.home.canvasColor ?? ''}
+                onChange={(canvasColor) => setContent({ ...content, home: { ...content.home, canvasColor } })}
+                help="Overrides the site canvas for the Home page only. Leave empty to inherit from Site Design."
+              />
             </EditorSection>
             <EditorSection title="Hero & welcome banner" defaultOpen id={cmsSectionElementId('home', 'hero')}>
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -1307,6 +1426,33 @@ export default function AdminSiteContent() {
                     help="Shifts which part of your background photo stays centered behind the headline."
                   />
                 )}
+                {content.home.hero.surface === 'photo-strip' && (
+                  <>
+                    <div className="md:col-span-2">
+                      <GalleryField
+                        label="Strip photos (optional)"
+                        value={content.home.hero.stripImages ?? []}
+                        onChange={(stripImages) => setContent({ ...content, home: { ...content.home, hero: { ...content.home.hero, stripImages } } })}
+                        help="Upload up to 4 photos to feature in the edge-to-edge hero strip. Leave empty to pull from your featured works automatically."
+                      />
+                    </div>
+                    <OptionalColorField
+                      label="Strip divider gap color (optional)"
+                      value={content.home.hero.stripGapColor ?? ''}
+                      onChange={(stripGapColor) => setContent({ ...content, home: { ...content.home, hero: { ...content.home.hero, stripGapColor } } })}
+                      placeholder="Match page background"
+                    />
+                    <div className="md:col-span-2">
+                      <PhotoStyleFields
+                        imageShape={content.home.hero.imageShape ?? 'inherit'}
+                        photoFrame={content.home.hero.photoFrame ?? 'inherit'}
+                        inheritLabel="Edge-to-edge (default)"
+                        onShapeChange={(imageShape) => setContent({ ...content, home: { ...content.home, hero: { ...content.home.hero, imageShape } } })}
+                        onFrameChange={(photoFrame) => setContent({ ...content, home: { ...content.home, hero: { ...content.home.hero, photoFrame } } })}
+                      />
+                    </div>
+                  </>
+                )}
                 {content.home.hero.surface !== 'photo-strip' && (
                   <>
                     <div className="md:col-span-2">
@@ -1319,6 +1465,16 @@ export default function AdminSiteContent() {
                     <div className="md:col-span-2">
                       <MediaImageField label="Your photo" value={content.home.hero.portraitImage} onChange={(value) => setContent({ ...content, home: { ...content.home, hero: { ...content.home.hero, portraitImage: value } } })} help="Upload an image or pick from your library. Leave blank to hide." />
                     </div>
+                    {content.home.hero.imagePlacement === 'inline' && content.home.hero.portraitImage.trim() && (
+                      <div className="md:col-span-2">
+                        <PhotoStyleFields
+                          imageShape={content.home.hero.imageShape ?? 'inherit'}
+                          photoFrame={content.home.hero.photoFrame ?? 'inherit'}
+                          onShapeChange={(imageShape) => setContent({ ...content, home: { ...content.home, hero: { ...content.home.hero, imageShape } } })}
+                          onFrameChange={(photoFrame) => setContent({ ...content, home: { ...content.home, hero: { ...content.home.hero, photoFrame } } })}
+                        />
+                      </div>
+                    )}
                   </>
                 )}
                 <SelectField
@@ -1352,6 +1508,18 @@ export default function AdminSiteContent() {
                 {(content.home.hero.showSecondaryCtas || content.home.hero.primaryCta === 'contact') && (
                   <TextField label="Contact button" value={content.home.hero.ctaContact} onChange={(value) => setContent({ ...content, home: { ...content.home, hero: { ...content.home.hero, ctaContact: value } } })} />
                 )}
+                <OptionalColorField
+                  label="Hero background color (optional)"
+                  value={content.home.hero.backgroundColor ?? ''}
+                  onChange={(backgroundColor) => setContent({ ...content, home: { ...content.home, hero: { ...content.home.hero, backgroundColor } } })}
+                  placeholder="Inherit surface color"
+                />
+                <OptionalColorField
+                  label="Hero text color (optional)"
+                  value={content.home.hero.textColor ?? ''}
+                  onChange={(textColor) => setContent({ ...content, home: { ...content.home, hero: { ...content.home.hero, textColor } } })}
+                  placeholder="Auto contrast"
+                />
               </div>
             </EditorSection>
             <EditorSection title="Featured works spotlight" id={cmsSectionElementId('home', 'featured')}>
@@ -1477,6 +1645,60 @@ export default function AdminSiteContent() {
                     checked={content.home.featured.showDescriptions}
                     onChange={(value) => setContent({ ...content, home: { ...content.home, featured: { ...content.home.featured, showDescriptions: value } } })}
                   />
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2 border-t border-gray-100 pt-3">
+                    <SelectField
+                      label="Photo crop"
+                      value={content.home.featured.thumbAspect ?? 'inherit'}
+                      onChange={(value) => setContent({
+                        ...content,
+                        home: { ...content.home, featured: { ...content.home.featured, thumbAspect: value as PhotoAspectOverride } },
+                      })}
+                      options={PHOTO_ASPECT_OVERRIDE_OPTIONS.map((opt) => (
+                        opt.value === 'inherit'
+                          ? { ...opt, label: content.home.featured.source === 'shop' ? 'Match Shop page' : 'Match Portfolio page' }
+                          : opt
+                      ))}
+                    />
+                    <SelectField
+                      label="Photo fit"
+                      value={content.home.featured.imageFit ?? 'inherit'}
+                      onChange={(value) => setContent({
+                        ...content,
+                        home: { ...content.home, featured: { ...content.home.featured, imageFit: value as PhotoFitOverride } },
+                      })}
+                      options={PHOTO_FIT_OVERRIDE_OPTIONS.map((opt) => (
+                        opt.value === 'inherit'
+                          ? { ...opt, label: content.home.featured.source === 'shop' ? 'Match Shop page' : 'Match Portfolio page' }
+                          : opt
+                      ))}
+                    />
+                  </div>
+                  <PhotoStyleFields
+                    imageShape={content.home.featured.imageShape ?? 'inherit'}
+                    photoFrame={content.home.featured.photoFrame ?? 'inherit'}
+                    onShapeChange={(imageShape) => setContent({
+                      ...content,
+                      home: { ...content.home, featured: { ...content.home.featured, imageShape } },
+                    })}
+                    onFrameChange={(photoFrame) => setContent({
+                      ...content,
+                      home: { ...content.home, featured: { ...content.home.featured, photoFrame } },
+                    })}
+                    help="Overrides site-wide photo shape & border for just this spotlight section."
+                  />
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2 border-t border-gray-100 pt-3">
+                    <OptionalColorField
+                      label="Section background (optional)"
+                      value={content.home.featured.backgroundColor ?? ''}
+                      onChange={(backgroundColor) => setContent({ ...content, home: { ...content.home, featured: { ...content.home.featured, backgroundColor } } })}
+                    />
+                    <OptionalColorField
+                      label="Section text color (optional)"
+                      value={content.home.featured.textColor ?? ''}
+                      onChange={(textColor) => setContent({ ...content, home: { ...content.home, featured: { ...content.home.featured, textColor } } })}
+                      placeholder="Auto contrast"
+                    />
+                  </div>
                 </>
               )}
             </EditorSection>
@@ -1493,6 +1715,27 @@ export default function AdminSiteContent() {
                   />
                   <TextField label="Call-to-action button" value={content.home.about.cta} onChange={(value) => setContent({ ...content, home: { ...content.home, about: { ...content.home.about, cta: value } } })} help="Leave blank to hide this button." />
                   <MediaImageField label="Studio image" value={content.home.about.studioImage} onChange={(value) => setContent({ ...content, home: { ...content.home, about: { ...content.home.about, studioImage: value } } })} help="Leave blank to hide the image." />
+                  {content.home.about.studioImage.trim() && (
+                    <PhotoStyleFields
+                      imageShape={content.home.about.imageShape ?? 'inherit'}
+                      photoFrame={content.home.about.photoFrame ?? 'inherit'}
+                      onShapeChange={(imageShape) => setContent({ ...content, home: { ...content.home, about: { ...content.home.about, imageShape } } })}
+                      onFrameChange={(photoFrame) => setContent({ ...content, home: { ...content.home, about: { ...content.home.about, photoFrame } } })}
+                    />
+                  )}
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2 border-t border-gray-100 pt-3">
+                    <OptionalColorField
+                      label="Section background (optional)"
+                      value={content.home.about.backgroundColor ?? ''}
+                      onChange={(backgroundColor) => setContent({ ...content, home: { ...content.home, about: { ...content.home.about, backgroundColor } } })}
+                    />
+                    <OptionalColorField
+                      label="Section text color (optional)"
+                      value={content.home.about.textColor ?? ''}
+                      onChange={(textColor) => setContent({ ...content, home: { ...content.home, about: { ...content.home.about, textColor } } })}
+                      placeholder="Auto contrast"
+                    />
+                  </div>
                 </>
               )}
             </EditorSection>
@@ -1503,6 +1746,19 @@ export default function AdminSiteContent() {
                   <TextField label="Section title" value={content.home.blog.title} onChange={(value) => setContent({ ...content, home: { ...content.home, blog: { ...content.home.blog, title: value } } })} />
                   <TextAreaField label="Section description" value={content.home.blog.description} onChange={(value) => setContent({ ...content, home: { ...content.home, blog: { ...content.home.blog, description: value } } })} />
                   <TextField label="View-all link text" value={content.home.blog.cta} onChange={(value) => setContent({ ...content, home: { ...content.home, blog: { ...content.home.blog, cta: value } } })} />
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2 border-t border-gray-100 pt-3">
+                    <OptionalColorField
+                      label="Section background (optional)"
+                      value={content.home.blog.backgroundColor ?? ''}
+                      onChange={(backgroundColor) => setContent({ ...content, home: { ...content.home, blog: { ...content.home.blog, backgroundColor } } })}
+                    />
+                    <OptionalColorField
+                      label="Section text color (optional)"
+                      value={content.home.blog.textColor ?? ''}
+                      onChange={(textColor) => setContent({ ...content, home: { ...content.home, blog: { ...content.home.blog, textColor } } })}
+                      placeholder="Auto contrast"
+                    />
+                  </div>
                 </>
               )}
             </EditorSection>
@@ -1515,6 +1771,19 @@ export default function AdminSiteContent() {
                   <TextField label="Email placeholder" value={content.home.newsletter.placeholder} onChange={(value) => setContent({ ...content, home: { ...content.home, newsletter: { ...content.home.newsletter, placeholder: value } } })} />
                   <TextField label="Subscribe button" value={content.home.newsletter.buttonLabel} onChange={(value) => setContent({ ...content, home: { ...content.home, newsletter: { ...content.home.newsletter, buttonLabel: value } } })} />
                   <TextField label="Disclaimer" value={content.home.newsletter.disclaimer} onChange={(value) => setContent({ ...content, home: { ...content.home, newsletter: { ...content.home.newsletter, disclaimer: value } } })} />
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-2 border-t border-gray-100 pt-3">
+                    <OptionalColorField
+                      label="Section background (optional)"
+                      value={content.home.newsletter.backgroundColor ?? ''}
+                      onChange={(backgroundColor) => setContent({ ...content, home: { ...content.home, newsletter: { ...content.home.newsletter, backgroundColor } } })}
+                    />
+                    <OptionalColorField
+                      label="Section text color (optional)"
+                      value={content.home.newsletter.textColor ?? ''}
+                      onChange={(textColor) => setContent({ ...content, home: { ...content.home, newsletter: { ...content.home.newsletter, textColor } } })}
+                      placeholder="Auto contrast"
+                    />
+                  </div>
                 </>
               )}
             </EditorSection>
@@ -1526,9 +1795,42 @@ export default function AdminSiteContent() {
             <EditorSection title="Bio & artist statement" defaultOpen id={cmsSectionElementId('bio', 'hero')}>
               <TextField label="Page title" value={content.bio.hero.title} onChange={(value) => setContent({ ...content, bio: { ...content.bio, hero: { ...content.bio.hero, title: value } } })} />
               <TextAreaField label="Intro bio" value={content.bio.hero.subtitle} onChange={(value) => setContent({ ...content, bio: { ...content.bio, hero: { ...content.bio.hero, subtitle: value } } })} help="Shown under the title on your public bio. Leave a blank line between paragraphs." />
-              <MediaImageField label="Your photo" value={content.bio.hero.portraitImage} onChange={(value) => setContent({ ...content, bio: { ...content.bio, hero: { ...content.bio.hero, portraitImage: value } } })} help="Leave blank for a clean centered layout." />
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <SelectField
+                  label="Header size"
+                  value={content.bio.hero.height ?? 'compact'}
+                  onChange={(value) => setContent({ ...content, bio: { ...content.bio, hero: { ...content.bio.hero, height: value as typeof content.bio.hero.height } } })}
+                  options={[
+                    { value: 'compact', label: 'Compact' },
+                    { value: 'full', label: 'Spacious' },
+                  ]}
+                />
+                <SelectField
+                  label="Header alignment"
+                  value={content.bio.hero.headerAlign ?? 'center'}
+                  onChange={(value) => setContent({ ...content, bio: { ...content.bio, hero: { ...content.bio.hero, headerAlign: value as typeof content.bio.hero.headerAlign } } })}
+                  options={[
+                    { value: 'center', label: 'Centered' },
+                    { value: 'left', label: 'Left-aligned' },
+                  ]}
+                />
+              </div>
+              <OptionalColorField
+                label="Page background override (optional)"
+                value={content.bio.canvasColor ?? ''}
+                onChange={(canvasColor) => setContent({ ...content, bio: { ...content.bio, canvasColor } })}
+              />
+              <MediaImageField label="Your photo" value={content.bio.hero.portraitImage} onChange={(value) => setContent({ ...content, bio: { ...content.bio, hero: { ...content.bio.hero, portraitImage: value } } })} help="Leave blank for a clean text-first header." />
               {content.bio.hero.portraitImage.trim() && (
-                <TextField label="Photo description" value={content.bio.hero.portraitImageAlt} onChange={(value) => setContent({ ...content, bio: { ...content.bio, hero: { ...content.bio.hero, portraitImageAlt: value } } })} help="Short alt text for accessibility. Leave blank for a generic label." />
+                <>
+                  <TextField label="Photo description" value={content.bio.hero.portraitImageAlt} onChange={(value) => setContent({ ...content, bio: { ...content.bio, hero: { ...content.bio.hero, portraitImageAlt: value } } })} help="Short alt text for accessibility. Leave blank for a generic label." />
+                  <PhotoStyleFields
+                    imageShape={content.bio.hero.imageShape ?? 'inherit'}
+                    photoFrame={content.bio.hero.photoFrame ?? 'inherit'}
+                    onShapeChange={(imageShape) => setContent({ ...content, bio: { ...content.bio, hero: { ...content.bio.hero, imageShape } } })}
+                    onFrameChange={(photoFrame) => setContent({ ...content, bio: { ...content.bio, hero: { ...content.bio.hero, photoFrame } } })}
+                  />
+                </>
               )}
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <TextField label="Portfolio button" value={content.bio.hero.ctaPortfolio} onChange={(value) => setContent({ ...content, bio: { ...content.bio, hero: { ...content.bio.hero, ctaPortfolio: value } } })} help="Leave blank to hide this button." />
@@ -1635,6 +1937,31 @@ export default function AdminSiteContent() {
             <EditorSection title="Contact page intro" defaultOpen id={cmsSectionElementId('contact', 'header')}>
               <TextField label="Page title" value={content.contact.header.title} onChange={(value) => setContent({ ...content, contact: { ...content.contact, header: { ...content.contact.header, title: value } } })} />
               <TextAreaField label="Page subtitle" value={content.contact.header.subtitle} onChange={(value) => setContent({ ...content, contact: { ...content.contact, header: { ...content.contact.header, subtitle: value } } })} />
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+                <SelectField
+                  label="Header size"
+                  value={content.contact.header.height ?? 'compact'}
+                  onChange={(value) => setContent({ ...content, contact: { ...content.contact, header: { ...content.contact.header, height: value as typeof content.contact.header.height } } })}
+                  options={[
+                    { value: 'compact', label: 'Compact' },
+                    { value: 'full', label: 'Spacious' },
+                  ]}
+                />
+                <SelectField
+                  label="Header alignment"
+                  value={content.contact.header.align ?? 'center'}
+                  onChange={(value) => setContent({ ...content, contact: { ...content.contact, header: { ...content.contact.header, align: value as typeof content.contact.header.align } } })}
+                  options={[
+                    { value: 'center', label: 'Centered' },
+                    { value: 'left', label: 'Left-aligned' },
+                  ]}
+                />
+              </div>
+              <OptionalColorField
+                label="Page background override (optional)"
+                value={content.contact.canvasColor ?? ''}
+                onChange={(canvasColor) => setContent({ ...content, contact: { ...content.contact, canvasColor } })}
+              />
               <TextField label="Form heading" value={content.contact.form.title} onChange={(value) => setContent({ ...content, contact: { ...content.contact, form: { ...content.contact.form, title: value } } })} />
               <TextField label="Submit button" value={content.contact.form.submitLabel} onChange={(value) => setContent({ ...content, contact: { ...content.contact, form: { ...content.contact.form, submitLabel: value } } })} />
               <TextAreaField label="Success message" value={content.contact.form.successMessage} onChange={(value) => setContent({ ...content, contact: { ...content.contact, form: { ...content.contact.form, successMessage: value } } })} />
@@ -1680,76 +2007,16 @@ export default function AdminSiteContent() {
         {activePage === 'portfolio' && (
           <div className="space-y-4">
             <EditorSection title="Listing intro" defaultOpen id={cmsSectionElementId('portfolio', 'listing')}>
-              <SelectField
-                label="Listing header size"
-                value={content.portfolio.hero.height}
-                onChange={(value) => setContent({ ...content, portfolio: { ...content.portfolio, hero: { ...content.portfolio.hero, height: value as typeof content.portfolio.hero.height } } })}
-                options={[
-                  { value: 'compact', label: 'Compact' },
-                  { value: 'full', label: 'Spacious' },
-                ]}
-              />
               <TextField label="Page title" value={content.portfolio.title} onChange={(value) => setContent({ ...content, portfolio: { ...content.portfolio, title: value } })} />
               <TextAreaField label="Page subtitle" value={content.portfolio.subtitle} onChange={(value) => setContent({ ...content, portfolio: { ...content.portfolio, subtitle: value } })} help="Optional line under the title. Leave blank for a quieter header." />
-              <SelectField
-                label="Artwork page layout"
-                value={content.portfolio.artworkDetailLayout}
-                onChange={(value) => setContent({ ...content, portfolio: { ...content.portfolio, artworkDetailLayout: value as typeof content.portfolio.artworkDetailLayout } })}
-                options={[
-                  { value: 'standard', label: 'Standard — gallery and details side by side' },
-                  { value: 'gallery-focus', label: 'Gallery focus — full-width image above details' },
-                ]}
-              />
-            </EditorSection>
-            <EditorSection title="Grid and images" defaultOpen>
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <SelectField
-                  label="Grid columns"
-                  value={content.portfolio.layout.gridColumns}
-                  onChange={(value) => setContent({
-                    ...content,
-                    portfolio: {
-                      ...content.portfolio,
-                      layout: { ...content.portfolio.layout, gridColumns: value as typeof content.portfolio.layout.gridColumns },
-                    },
-                  })}
+                  label="Header size"
+                  value={content.portfolio.hero.height}
+                  onChange={(value) => setContent({ ...content, portfolio: { ...content.portfolio, hero: { ...content.portfolio.hero, height: value as typeof content.portfolio.hero.height } } })}
                   options={[
-                    { value: '2', label: '2 columns' },
-                    { value: '3', label: '3 columns' },
-                    { value: '4', label: '4 columns' },
-                  ]}
-                />
-                <SelectField
-                  label="Thumbnail shape"
-                  value={content.portfolio.layout.thumbAspect}
-                  onChange={(value) => setContent({
-                    ...content,
-                    portfolio: {
-                      ...content.portfolio,
-                      layout: { ...content.portfolio.layout, thumbAspect: value as typeof content.portfolio.layout.thumbAspect },
-                    },
-                  })}
-                  options={[
-                    { value: 'square', label: 'Square (1:1)' },
-                    { value: 'portrait', label: 'Portrait (4:5)' },
-                    { value: 'landscape', label: 'Landscape (3:2)' },
-                    { value: 'natural', label: 'Natural (no crop)' },
-                  ]}
-                  help="Natural preserves each artwork's true proportions."
-                />
-                <SelectField
-                  label="Image fit"
-                  value={content.portfolio.layout.imageFit}
-                  onChange={(value) => setContent({
-                    ...content,
-                    portfolio: {
-                      ...content.portfolio,
-                      layout: { ...content.portfolio.layout, imageFit: value as typeof content.portfolio.layout.imageFit },
-                    },
-                  })}
-                  options={[
-                    { value: 'cover', label: 'Fill frame (may crop)' },
-                    { value: 'contain', label: 'Show full artwork (letterbox)' },
+                    { value: 'compact', label: 'Compact' },
+                    { value: 'full', label: 'Spacious' },
                   ]}
                 />
                 <SelectField
@@ -1768,6 +2035,85 @@ export default function AdminSiteContent() {
                   ]}
                 />
               </div>
+              <OptionalColorField
+                label="Page background override (optional)"
+                value={content.portfolio.canvasColor ?? ''}
+                onChange={(canvasColor) => setContent({ ...content, portfolio: { ...content.portfolio, canvasColor } })}
+              />
+              <SelectField
+                label="Artwork page layout"
+                value={content.portfolio.artworkDetailLayout}
+                onChange={(value) => setContent({ ...content, portfolio: { ...content.portfolio, artworkDetailLayout: value as typeof content.portfolio.artworkDetailLayout } })}
+                options={[
+                  { value: 'standard', label: 'Standard — gallery and details side by side' },
+                  { value: 'gallery-focus', label: 'Gallery focus — full-width image above details' },
+                ]}
+              />
+            </EditorSection>
+            <EditorSection title="Grid & photos" defaultOpen>
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                <SelectField
+                  label="Grid columns"
+                  value={content.portfolio.layout.gridColumns}
+                  onChange={(value) => setContent({
+                    ...content,
+                    portfolio: {
+                      ...content.portfolio,
+                      layout: { ...content.portfolio.layout, gridColumns: value as typeof content.portfolio.layout.gridColumns },
+                    },
+                  })}
+                  options={[
+                    { value: '2', label: '2 columns' },
+                    { value: '3', label: '3 columns' },
+                    { value: '4', label: '4 columns' },
+                  ]}
+                />
+                <SelectField
+                  label="Photo crop"
+                  value={content.portfolio.layout.thumbAspect}
+                  onChange={(value) => setContent({
+                    ...content,
+                    portfolio: {
+                      ...content.portfolio,
+                      layout: { ...content.portfolio.layout, thumbAspect: value as typeof content.portfolio.layout.thumbAspect },
+                    },
+                  })}
+                  options={[
+                    { value: 'square', label: 'Square (1:1)' },
+                    { value: 'portrait', label: 'Portrait (4:5)' },
+                    { value: 'landscape', label: 'Landscape (3:2)' },
+                    { value: 'natural', label: 'Natural (no crop)' },
+                  ]}
+                />
+                <SelectField
+                  label="Photo fit"
+                  value={content.portfolio.layout.imageFit}
+                  onChange={(value) => setContent({
+                    ...content,
+                    portfolio: {
+                      ...content.portfolio,
+                      layout: { ...content.portfolio.layout, imageFit: value as typeof content.portfolio.layout.imageFit },
+                    },
+                  })}
+                  options={[
+                    { value: 'cover', label: 'Fill frame (may crop)' },
+                    { value: 'contain', label: 'Show full artwork' },
+                  ]}
+                />
+              </div>
+              <PhotoStyleFields
+                imageShape={content.portfolio.layout.imageShape ?? 'inherit'}
+                photoFrame={content.portfolio.layout.photoFrame ?? 'inherit'}
+                onShapeChange={(imageShape) => setContent({
+                  ...content,
+                  portfolio: { ...content.portfolio, layout: { ...content.portfolio.layout, imageShape } },
+                })}
+                onFrameChange={(photoFrame) => setContent({
+                  ...content,
+                  portfolio: { ...content.portfolio, layout: { ...content.portfolio.layout, photoFrame } },
+                })}
+                help="Overrides site-wide photo shape & border for just the Portfolio page."
+              />
               <CheckboxField
                 label="Masonry layout"
                 checked={content.portfolio.layout.masonry}
@@ -1852,15 +2198,35 @@ export default function AdminSiteContent() {
                 />
               </div>
             </EditorSection>
-            <EditorSection title="Sketchbooks" defaultOpen id={cmsSectionElementId('portfolio', 'sketchbooks')}>
-              <SketchbooksEditor
-                value={content.portfolio.sketchbooks}
-                onChange={(sketchbooks) => setContent({
-                  ...content,
-                  portfolio: { ...content.portfolio, sketchbooks },
-                })}
-              />
-            </EditorSection>
+            <div
+              id={cmsSectionElementId('portfolio', 'sketchbooks')}
+              className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-gray-200 bg-gray-50/70 px-4 py-3"
+            >
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-gray-900">
+                  Sketchbooks ({content.portfolio.sketchbooks.items.length})
+                </p>
+                <p className="text-xs text-gray-600">
+                  Upload sketchbook covers, scanned pages, and shelf placement alongside your artworks in Portfolio.
+                </p>
+              </div>
+              {onOpenStudioTab ? (
+                <button
+                  type="button"
+                  onClick={() => onOpenStudioTab('portfolio', { view: 'sketchbooks' })}
+                  className="shrink-0 rounded-md border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-800 hover:bg-gray-50"
+                >
+                  Manage sketchbooks →
+                </button>
+              ) : (
+                <Link
+                  href="/admin?tab=portfolio&view=sketchbooks"
+                  className="shrink-0 rounded-md border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-800 hover:bg-gray-50"
+                >
+                  Manage sketchbooks →
+                </Link>
+              )}
+            </div>
             <EditorSection title="Categories" defaultOpen>
               <PortfolioCategoryEditor
                 items={content.portfolio.categories}
@@ -1879,9 +2245,14 @@ export default function AdminSiteContent() {
             <EditorSection title="Header & filters" defaultOpen id={cmsSectionElementId('shop', 'listing')}>
               <TextField label="Page title" value={content.shop.title} onChange={(value) => setContent({ ...content, shop: { ...content.shop, title: value } })} />
               <TextAreaField label="Page subtitle" value={content.shop.subtitle} onChange={(value) => setContent({ ...content, shop: { ...content.shop, subtitle: value } })} />
+              <OptionalColorField
+                label="Page background override (optional)"
+                value={content.shop.canvasColor ?? ''}
+                onChange={(canvasColor) => setContent({ ...content, shop: { ...content.shop, canvasColor } })}
+              />
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 <SelectField
-                  label="Listing header size"
+                  label="Header size"
                   value={content.shop.hero.height}
                   onChange={(value) => setContent({ ...content, shop: { ...content.shop, hero: { ...content.shop.hero, height: value as typeof content.shop.hero.height } } })}
                   options={[
@@ -1926,7 +2297,7 @@ export default function AdminSiteContent() {
                   />
                 )}
               </div>
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
                 <CheckboxField
                   label="Show search bar"
                   checked={content.shop.layout.showSearch}
@@ -1937,13 +2308,22 @@ export default function AdminSiteContent() {
                   help="Turn off for a quieter boutique listing."
                 />
                 <CheckboxField
-                  label="Show sort & count bar"
+                  label="Show item count"
+                  checked={content.shop.layout.showCount ?? true}
+                  onChange={(value) => setContent({
+                    ...content,
+                    shop: { ...content.shop, layout: { ...content.shop.layout, showCount: value } },
+                  })}
+                  help="Shows the total number of artworks above the grid."
+                />
+                <CheckboxField
+                  label="Show sort dropdown"
                   checked={content.shop.layout.showSort}
                   onChange={(value) => setContent({
                     ...content,
                     shop: { ...content.shop, layout: { ...content.shop.layout, showSort: value } },
                   })}
-                  help="Turn off to let works sit right beneath the title and category pills."
+                  help="Lets visitors sort by price or newest."
                 />
               </div>
               {content.shop.layout.showSearch && (
@@ -1978,7 +2358,7 @@ export default function AdminSiteContent() {
                   ]}
                 />
                 <SelectField
-                  label="Photo shape"
+                  label="Photo crop"
                   value={content.shop.layout.thumbAspect}
                   onChange={(value) => setContent({
                     ...content,
@@ -1999,11 +2379,24 @@ export default function AdminSiteContent() {
                     shop: { ...content.shop, layout: { ...content.shop.layout, imageFit: value as typeof content.shop.layout.imageFit } },
                   })}
                   options={[
-                    { value: 'cover', label: 'Fill frame' },
-                    { value: 'contain', label: 'Show full piece' },
+                    { value: 'cover', label: 'Fill frame (may crop)' },
+                    { value: 'contain', label: 'Show full artwork' },
                   ]}
                 />
               </div>
+              <PhotoStyleFields
+                imageShape={content.shop.layout.imageShape ?? 'inherit'}
+                photoFrame={content.shop.layout.photoFrame ?? 'inherit'}
+                onShapeChange={(imageShape) => setContent({
+                  ...content,
+                  shop: { ...content.shop, layout: { ...content.shop.layout, imageShape } },
+                })}
+                onFrameChange={(photoFrame) => setContent({
+                  ...content,
+                  shop: { ...content.shop, layout: { ...content.shop.layout, photoFrame } },
+                })}
+                help="Overrides site-wide photo shape & border for just the Shop page."
+              />
               <TextField
                 label="Featured badge text"
                 value={content.shop.layout.featuredBadgeLabel}
@@ -2140,14 +2533,25 @@ export default function AdminSiteContent() {
               . This page controls the Updates feed itself.
             </p>
             <EditorSection title="Feed header & layout" defaultOpen>
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <TextField label="Page title" value={content.blog.title} onChange={(value) => setContent({ ...content, blog: { ...content.blog, title: value } })} />
+              <TextAreaField label="Page subtitle" value={content.blog.subtitle} onChange={(value) => setContent({ ...content, blog: { ...content.blog, subtitle: value } })} />
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
                 <SelectField
-                  label="Listing header size"
+                  label="Header size"
                   value={content.blog.hero.height}
                   onChange={(value) => setContent({ ...content, blog: { ...content.blog, hero: { ...content.blog.hero, height: value as typeof content.blog.hero.height } } })}
                   options={[
                     { value: 'compact', label: 'Compact' },
                     { value: 'full', label: 'Spacious' },
+                  ]}
+                />
+                <SelectField
+                  label="Header alignment"
+                  value={content.blog.headerAlign ?? 'center'}
+                  onChange={(value) => setContent({ ...content, blog: { ...content.blog, headerAlign: value as typeof content.blog.headerAlign } })}
+                  options={[
+                    { value: 'center', label: 'Centered' },
+                    { value: 'left', label: 'Left-aligned' },
                   ]}
                 />
                 <SelectField
@@ -2160,8 +2564,11 @@ export default function AdminSiteContent() {
                   ]}
                 />
               </div>
-              <TextField label="Page title" value={content.blog.title} onChange={(value) => setContent({ ...content, blog: { ...content.blog, title: value } })} />
-              <TextAreaField label="Page subtitle" value={content.blog.subtitle} onChange={(value) => setContent({ ...content, blog: { ...content.blog, subtitle: value } })} />
+              <OptionalColorField
+                label="Page background override (optional)"
+                value={content.blog.canvasColor ?? ''}
+                onChange={(canvasColor) => setContent({ ...content, blog: { ...content.blog, canvasColor } })}
+              />
               <CheckboxField label="Show journal / studio filters" checked={content.blog.showFormatFilters} onChange={(value) => setContent({ ...content, blog: { ...content.blog, showFormatFilters: value } })} />
               {content.blog.showFormatFilters && (
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -2430,6 +2837,7 @@ export default function AdminSiteContent() {
             }
           >
             <iframe
+              key={previewHref}
               ref={previewIframeRef}
               title={`Preview ${previewLabel}`}
               src={`${previewHref}?cmsPreview=1&preview=${previewToken}`}

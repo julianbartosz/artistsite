@@ -1,10 +1,11 @@
+import type React from 'react';
 import Link from 'next/link';
 import { Suspense } from 'react';
 import { Metadata } from 'next';
 import { getServerSession } from 'next-auth';
 import { getAllPosts, getPrivatePostsForViewer } from '@/lib/markdown';
 import { authOptions } from '@/lib/auth';
-import { getSiteContent, listingHeroPaddingClass, UPDATES_PATH, updatesFeedCopy } from '@/lib/site-content';
+import { buildSurfaceStyleVars, getSiteContent, listingHeroPaddingClass, UPDATES_PATH, updatesFeedCopy } from '@/lib/site-content';
 import { getEngagementStates, readGuestSessionId } from '@/lib/update-engagement';
 import CmsEditAnchor from '@/components/admin/CmsEditAnchor';
 import UpdatesFeedClient from '@/components/UpdatesFeedClient';
@@ -160,19 +161,26 @@ export default async function BlogPage({ searchParams }: { searchParams: Promise
   const kindRaw = firstParam(params.kind);
   const kind = kindRaw === 'article' || kindRaw === 'short' ? kindRaw : 'all';
 
+  const pageCanvasStyle = buildSurfaceStyleVars(blog.canvasColor, { includePageSurface: true }) as React.CSSProperties | undefined;
+  const alignLeft = blog.headerAlign === 'left';
+
   return (
-    <div className="min-h-screen bg-surface text-ink">
+    <div className="min-h-screen bg-surface text-ink" style={pageCanvasStyle}>
       <section className="relative group bg-surface border-b border-theme-border">
         <CmsEditAnchor targetKey="blog:listing" />
         <div className={`max-w-7xl mx-auto px-6 ${heroPadding}`}>
-          <div className="text-center mb-8">
-            <h1 className="text-4xl font-bold text-heading mb-4">{blog.title}</h1>
-            <p className="text-lg text-ink-muted max-w-2xl mx-auto mb-8">
-              {blog.subtitle}
-            </p>
+          <div className={`${alignLeft ? 'text-left' : 'text-center'} mb-8`}>
+            {blog.title.trim() && (
+              <h1 className="text-4xl font-bold text-heading mb-4">{blog.title}</h1>
+            )}
+            {blog.subtitle.trim() && (
+              <p className={`text-lg text-ink-muted max-w-2xl ${alignLeft ? '' : 'mx-auto'} mb-8`}>
+                {blog.subtitle}
+              </p>
+            )}
 
             {(blog.showSubscribe || blog.showRss) && (
-            <div className="flex flex-wrap justify-center gap-4 text-sm">
+            <div className={`flex flex-wrap ${alignLeft ? 'justify-start' : 'justify-center'} gap-4 text-sm`}>
               {blog.showSubscribe && (
               <Link
                 href="/subscribe"

@@ -43,7 +43,7 @@ describe('Header Component', () => {
   it('renders navigation links correctly', () => {
     render(<Header />);
     
-    expect(screen.getByText('Michal Elena')).toBeInTheDocument();
+    expect(screen.getByText(DEFAULT_SITE_IDENTITY.siteName)).toBeInTheDocument();
     expect(screen.getByText('Home')).toBeInTheDocument();
     expect(screen.getByText('Portfolio')).toBeInTheDocument();
     expect(screen.getByText('Updates')).toBeInTheDocument();
@@ -97,12 +97,58 @@ describe('Header Component', () => {
   it('has correct link hrefs', () => {
     render(<Header />);
     
-    expect(screen.getByRole('link', { name: 'Michal Elena' })).toHaveAttribute('href', '/');
+    expect(screen.getByRole('link', { name: DEFAULT_SITE_IDENTITY.siteName })).toHaveAttribute('href', '/');
     expect(screen.getByRole('link', { name: 'Home' })).toHaveAttribute('href', '/');
     expect(screen.getByRole('link', { name: 'Portfolio' })).toHaveAttribute('href', '/portfolio');
     expect(screen.getByRole('link', { name: 'Updates' })).toHaveAttribute('href', '/updates');
     expect(screen.getByRole('link', { name: 'Shop' })).toHaveAttribute('href', '/shop');
     expect(screen.getByRole('link', { name: 'Contact' })).toHaveAttribute('href', '/contact');
+  });
+
+  it.each([
+    { logoDisplay: 'logo-only' as const, showsTextName: false },
+    { logoDisplay: 'logo-with-name' as const, showsTextName: true },
+  ])('renders logo with logoDisplay=$logoDisplay', ({ logoDisplay, showsTextName }) => {
+    const { container } = render(
+      <Header
+        siteIdentity={{
+          ...DEFAULT_SITE_IDENTITY,
+          siteName: 'Painted Market Studio',
+          logoImage: 'https://example.com/logo.png',
+          logoDisplay,
+        }}
+      />
+    );
+
+    const img = container.querySelector('img[src="https://example.com/logo.png"]');
+    expect(img).toBeInTheDocument();
+    if (showsTextName) {
+      expect(screen.getByText('Painted Market Studio')).toBeInTheDocument();
+      expect(img).toHaveAttribute('alt', '');
+    } else {
+      expect(screen.queryByText('Painted Market Studio')).not.toBeInTheDocument();
+      expect(img).toHaveAttribute('alt', 'Painted Market Studio');
+    }
+  });
+
+  it('applies custom active nav link color when headerActiveColor is configured', () => {
+    mockUsePathname.mockReturnValue('/shop');
+    render(
+      <Header
+        siteIdentity={{
+          ...DEFAULT_SITE_IDENTITY,
+          theme: {
+            ...DEFAULT_SITE_IDENTITY.theme,
+            headerTone: 'custom',
+            headerColor: '#d9b549',
+            headerActiveColor: '#ff8da1',
+          },
+        }}
+      />
+    );
+
+    const shopLink = screen.getByRole('link', { name: 'Shop' });
+    expect(shopLink).toHaveStyle({ color: '#ff8da1' });
   });
 
   it('truncates long site names for narrow layouts', () => {

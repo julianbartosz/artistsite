@@ -2,6 +2,7 @@ import { isCustomNavKey, type SiteContentPage } from '@/lib/site-content-shared'
 
 export type CmsEditTarget = {
   adminTab: 'pages' | 'products' | 'portfolio' | 'posts' | 'settings';
+  view?: string;
   page?: SiteContentPage | `custom:${string}`;
   section?: string;
   label: string;
@@ -22,7 +23,7 @@ export const CMS_EDIT_TARGETS: Record<string, CmsEditTarget> = {
   'contact:header': { adminTab: 'pages', page: 'contact', section: 'header', label: 'Edit contact page' },
   'contact:sidebar': { adminTab: 'pages', page: 'contact', section: 'sidebar', label: 'Edit contact sidebar' },
   'portfolio:listing': { adminTab: 'pages', page: 'portfolio', section: 'listing', label: 'Edit portfolio page' },
-  'portfolio:sketchbooks': { adminTab: 'pages', page: 'portfolio', section: 'sketchbooks', label: 'Edit sketchbooks' },
+  'portfolio:sketchbooks': { adminTab: 'portfolio', view: 'sketchbooks', label: 'Manage sketchbooks' },
   'shop:listing': { adminTab: 'pages', page: 'shop', section: 'listing', label: 'Edit shop page' },
   'shop:purchase': { adminTab: 'pages', page: 'shop', section: 'purchase', label: 'Edit purchase information' },
   'shop:checkout': { adminTab: 'pages', page: 'shop', section: 'checkout', label: 'Edit checkout copy' },
@@ -53,6 +54,7 @@ export function cmsEditHref(targetKey: string): string {
   if (!target) return '/admin?tab=pages';
 
   const params = new URLSearchParams({ tab: target.adminTab });
+  if (target.view) params.set('view', target.view);
   if (target.page) params.set('page', target.page);
   if (target.section) params.set('section', target.section);
   return `/admin?${params.toString()}`;

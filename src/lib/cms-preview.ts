@@ -103,6 +103,13 @@ export function sanitizeSiteContentHtmlFields<T extends SiteContentPage>(page: T
       successNextStepsHtml: sanitizeRichHtml(shop.successNextStepsHtml),
     } as SiteContentByPage[T];
   }
+  if (page === 'home') {
+    const home = parsed as SiteContentByPage['home'];
+    return {
+      ...home,
+      blocks: home.blocks.map(sanitizeCustomPageBlockHtml),
+    } as SiteContentByPage[T];
+  }
   if (page === 'customPages') {
     const customPages = parsed as CustomPagesContent;
     return {

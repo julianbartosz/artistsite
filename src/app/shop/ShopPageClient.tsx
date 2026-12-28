@@ -11,7 +11,7 @@ import ProductRecommendations from '@/components/ProductRecommendations';
 import RecentlyViewed from '@/components/RecentlyViewed';
 import { stableSearchParamsKey, activeFilterCount, activeFilterChips, removeFilterChip } from '@/lib/search-params';
 import { ShopProductCard } from '@/components/ProductCard';
-import { DEFAULT_SHOP_PAGE, QUIET_SHOP_CATALOG_LIMIT, gridColumnsClass, listingHeroPaddingClass, type ShopPageContent } from '@/lib/site-content-shared';
+import { buildSurfaceStyleVars, DEFAULT_SHOP_PAGE, QUIET_SHOP_CATALOG_LIMIT, gridColumnsClass, listingHeroPaddingClass, type ShopPageContent } from '@/lib/site-content-shared';
 import CmsEditAnchor from '@/components/admin/CmsEditAnchor';
 import { AdjustmentsHorizontalIcon } from '@heroicons/react/24/outline';
 
@@ -140,7 +140,9 @@ export default function ShopPageClient({
   const filterStyle = layout.filterStyle ?? 'sidebar';
   const headerAlign = layout.headerAlign ?? 'center';
   const showSearch = layout.showSearch ?? true;
+  const showCount = layout.showCount ?? true;
   const showSort = layout.showSort ?? true;
+  const pageCanvasStyle = buildSurfaceStyleVars(pageContent.canvasColor, { includePageSurface: true }) as React.CSSProperties | undefined;
   const filterCount = showFilters ? activeFilterCount(searchParams) : 0;
   const filterChips = showFilters ? activeFilterChips(searchParams) : [];
   const isCatalogEmpty = !isLoading
@@ -148,6 +150,7 @@ export default function ShopPageClient({
     && searchResults.totalResults === 0
     && !query.trim()
     && filterCount === 0;
+  const showToolbar = !isCatalogEmpty && (showCount || showSort);
   const showSidebarFilters = showFilters && filterStyle === 'sidebar' && !isCatalogEmpty;
   const showPillFilters = showFilters && filterStyle === 'pills' && !isCatalogEmpty;
   const availableCategories = searchResults.filterOptions?.categories ?? [];
@@ -176,18 +179,22 @@ export default function ShopPageClient({
   };
 
   return (
-    <div className="min-h-screen bg-surface text-ink">
+    <div className="min-h-screen bg-surface text-ink" style={pageCanvasStyle}>
       <section className={`relative group bg-surface ${showPillFilters && !showSearch ? '' : 'border-b border-theme-border'}`}>
         <CmsEditAnchor targetKey="shop:listing" />
         <div className={`max-w-7xl mx-auto page-x ${heroPadding}`}>
-          <div className={`${headerAlign === 'left' ? 'text-left' : 'text-center'} ${isCatalogEmpty || (!showSearch && !showPillFilters) ? '' : 'mb-6'}`}>
-            <h1 className="text-3xl md:text-5xl font-bold text-heading mb-3">{pageContent.title}</h1>
-            {pageContent.subtitle && (
-              <p className={`text-base md:text-lg text-ink-muted max-w-2xl ${headerAlign === 'left' ? '' : 'mx-auto'}`}>
-                {pageContent.subtitle}
-              </p>
-            )}
-          </div>
+          {(pageContent.title.trim() || pageContent.subtitle.trim()) && (
+            <div className={`${headerAlign === 'left' ? 'text-left' : 'text-center'} ${isCatalogEmpty || (!showSearch && !showPillFilters) ? '' : 'mb-6'}`}>
+              {pageContent.title.trim() && (
+                <h1 className="text-3xl md:text-5xl font-bold text-heading mb-3">{pageContent.title}</h1>
+              )}
+              {pageContent.subtitle.trim() && (
+                <p className={`text-base md:text-lg text-ink-muted max-w-2xl ${headerAlign === 'left' ? '' : 'mx-auto'}`}>
+                  {pageContent.subtitle}
+                </p>
+              )}
+            </div>
+          )}
 
           {showPillFilters && availableCategories.length > 0 && (
             <nav
@@ -311,14 +318,16 @@ export default function ShopPageClient({
           )}
 
           <div className="flex-1">
-            {!isCatalogEmpty && (
+            {showToolbar && (
               <div className={`${showSidebarFilters ? 'hidden lg:flex' : 'flex flex-wrap gap-3'} items-center justify-between mb-6`}>
                 <div>
-                  <p className="text-ink-muted text-sm">
-                    {query
-                      ? `${searchResults.totalResults} ${searchResults.totalResults === 1 ? 'result' : 'results'} for "${query}"`
-                      : `${searchResults.totalResults} ${searchResults.totalResults === 1 ? 'artwork' : 'artworks'}`}
-                  </p>
+                  {showCount && (
+                    <p className="text-ink-muted text-sm">
+                      {query
+                        ? `${searchResults.totalResults} ${searchResults.totalResults === 1 ? 'result' : 'results'} for "${query}"`
+                        : `${searchResults.totalResults} ${searchResults.totalResults === 1 ? 'artwork' : 'artworks'}`}
+                    </p>
+                  )}
                 </div>
 
                 {showSort && (

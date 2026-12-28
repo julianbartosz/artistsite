@@ -53,7 +53,7 @@ describe('Contact Page', () => {
     it('renders the contact form with all required fields', () => {
       renderContactPage();
       
-      expect(screen.getByRole('heading', { name: /get in touch/i })).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: /^contact$/i })).toBeInTheDocument();
       expect(screen.getByLabelText(/type of inquiry/i)).toBeInTheDocument();
       expect(screen.getByLabelText(/name/i)).toBeInTheDocument();
       expect(screen.getByLabelText(/email/i)).toBeInTheDocument();
@@ -81,25 +81,40 @@ describe('Contact Page', () => {
       expect(screen.getByLabelText(/^email \*$/i)).toHaveValue('clara@example.com');
     });
 
-    it('displays contact information and artist details', () => {
-      renderContactPage();
-      
+    it('displays artist-configured contact details and omits blank defaults', () => {
+      const { unmount } = renderContactPage();
       expect(screen.getByText(/hello@artistsite.com/i)).toBeInTheDocument();
-      expect(screen.getByText(/milwaukee, wi/i)).toBeInTheDocument();
-      const igLink = screen.getByRole('link', { name: /@michalelenaart/i });
-      expect(igLink).toHaveAttribute('href', 'https://www.instagram.com/michalelenaart/');
+      expect(screen.queryByText(/milwaukee/i)).not.toBeInTheDocument();
+      unmount();
+
+      render(
+        <ContactPageClient
+          pageContent={{
+            ...DEFAULT_CONTACT_PAGE,
+            sidebar: {
+              ...DEFAULT_CONTACT_PAGE.sidebar,
+              connectTitle: "Let's Connect",
+              location: 'Asheville, NC',
+              instagramHandle: '@studioartist',
+              responseTimeTitle: 'Response Times',
+              responseTimeHtml: '<p>Usually within 24-48 hours. Purchase inquiries: same day.</p>',
+            },
+          }}
+          contactEmail="hello@artistsite.com"
+        />
+      );
+
+      expect(screen.getByText(/hello@artistsite.com/i)).toBeInTheDocument();
+      expect(screen.getByText(/asheville, nc/i)).toBeInTheDocument();
+      const igLink = screen.getByRole('link', { name: /@studioartist/i });
+      expect(igLink).toHaveAttribute('href', 'https://www.instagram.com/studioartist/');
       expect(igLink).toHaveAttribute('target', '_blank');
       expect(igLink).toHaveAttribute('rel', 'noopener noreferrer');
 
       const headings = screen.getAllByRole('heading').map((heading) => heading.textContent);
       expect(headings.indexOf("Let's Connect")).toBeGreaterThan(-1);
       expect(headings.indexOf('Send a Message')).toBeGreaterThan(headings.indexOf("Let's Connect"));
-    });
-
-    it('shows response time information', () => {
-      renderContactPage();
-      
-      expect(screen.getAllByText(/24-48 hours/i).length).toBeGreaterThan(0);
+      expect(screen.getByText(/24-48 hours/i)).toBeInTheDocument();
       expect(screen.getByText(/purchase inquiries: same day/i)).toBeInTheDocument();
     });
 

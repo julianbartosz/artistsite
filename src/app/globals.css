@@ -318,36 +318,81 @@ select:not([multiple]):not([size]) {
   padding-right: 0.25rem;
 }
 
-/* Independent photo corner shapes (square, soft rounded, capsule, editorial arch). */
-[data-image-shape='square'] .brand-card-media {
+/* Independent photo corner shapes (site-wide defaults + per-section / per-photo overrides). */
+.brand-photo {
+  border-radius: var(--radius-card, 0.5rem);
+}
+
+[data-image-shape='square'] .brand-card-media:not([data-photo-shape]),
+[data-image-shape='square'] .brand-photo:not([data-photo-shape]),
+.brand-card-media[data-photo-shape='square'],
+.brand-photo[data-photo-shape='square'] {
   border-radius: 0px !important;
 }
 
-[data-image-shape='rounded'] .brand-card-media {
+[data-image-shape='rounded'] .brand-card-media:not([data-photo-shape]),
+[data-image-shape='rounded'] .brand-photo:not([data-photo-shape]),
+.brand-card-media[data-photo-shape='rounded'],
+.brand-photo[data-photo-shape='rounded'] {
   border-radius: 1.5rem !important;
 }
 
-[data-image-shape='pill'] .brand-card-media {
+[data-image-shape='pill'] .brand-card-media:not([data-photo-shape]),
+[data-image-shape='pill'] .brand-photo:not([data-photo-shape]),
+.brand-card-media[data-photo-shape='pill'],
+.brand-photo[data-photo-shape='pill'] {
   border-radius: 2.25rem !important;
 }
 
-[data-image-shape='arch'] .brand-card-media {
+[data-image-shape='arch'] .brand-card-media:not([data-photo-shape]),
+[data-image-shape='arch'] .brand-photo:not([data-photo-shape]),
+.brand-card-media[data-photo-shape='arch'],
+.brand-photo[data-photo-shape='arch'] {
   border-radius: 9999px 9999px 0.75rem 0.75rem !important;
 }
 
-/* Optional gallery photo framing / matte around artwork images. */
-[data-photo-frame='thin'] .brand-card-media {
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-ink) 22%, transparent);
+.brand-card-media[data-photo-shape='theme'],
+.brand-photo[data-photo-shape='theme'] {
+  border-radius: var(--radius-card, 0.5rem) !important;
 }
 
-[data-photo-frame='matte'] .brand-card-media {
+/* Optional gallery photo framing / matte around artwork images (site-wide + per-section / per-photo). */
+.brand-card-media[data-photo-frame='none'],
+.brand-photo[data-photo-frame='none'] {
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+}
+
+[data-photo-frame='thin'] .brand-card-media:not([data-photo-frame]),
+[data-photo-frame='thin'] .brand-photo:not([data-photo-frame]),
+.brand-card-media[data-photo-frame='thin'],
+.brand-photo[data-photo-frame='thin'] {
+  border: 1.5px solid color-mix(in srgb, var(--color-ink) 26%, transparent);
+}
+
+[data-photo-frame='matte'] .brand-card-media:not([data-photo-frame]),
+[data-photo-frame='matte'] .brand-photo:not([data-photo-frame]),
+.brand-card-media[data-photo-frame='matte'],
+.brand-photo[data-photo-frame='matte'] {
   padding: 0.625rem;
   background-color: var(--surface-elevated, #ffffff);
-  border: 1px solid var(--color-border, #e5e7eb);
+  border: 1px solid color-mix(in srgb, var(--color-ink) 18%, transparent);
+  box-shadow: 0 2px 10px -4px color-mix(in srgb, var(--color-ink) 12%, transparent);
 }
 
-[data-photo-frame='matte'] .brand-card-media > * {
-  border-radius: calc(max(var(--radius-card, 0.5rem) - 0.35rem, 0px));
+[data-photo-frame='matte'] .brand-card-media:not([data-photo-frame]) > a.absolute,
+.brand-card-media[data-photo-frame='matte'] > a.absolute {
+  inset: 0.625rem;
+  overflow: hidden;
+  border-radius: inherit;
+}
+
+[data-photo-frame='matte'] .brand-card-media:not([data-photo-frame]) > *,
+[data-photo-frame='matte'] .brand-photo:not([data-photo-frame]) > *,
+.brand-card-media[data-photo-frame='matte'] > *,
+.brand-photo[data-photo-frame='matte'] > * {
+  border-radius: inherit;
 }
 
 /* Tactile button style variations (solid default, outline, hard offset-shadow pop). */
@@ -491,6 +536,35 @@ select:not([multiple]):not([size]) {
 .brand-marquee-root:focus-within .brand-marquee-track,
 .brand-marquee-track[data-paused='true'] {
   animation-play-state: paused;
+}
+
+.brand-marquee-controls {
+  opacity: 0;
+  transition: opacity 160ms ease;
+}
+
+.brand-marquee-pause {
+  pointer-events: none;
+}
+
+.brand-marquee-root:hover .brand-marquee-controls,
+.brand-marquee-root:focus-within .brand-marquee-controls {
+  opacity: 1;
+}
+
+.brand-marquee-root:hover .brand-marquee-pause,
+.brand-marquee-root:focus-within .brand-marquee-pause {
+  pointer-events: auto;
+}
+
+@media (hover: none) {
+  .brand-marquee-controls {
+    opacity: 1;
+  }
+
+  .brand-marquee-pause {
+    pointer-events: auto;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

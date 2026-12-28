@@ -2,6 +2,13 @@
 
 import React from 'react';
 import RichTextEditor, { type RichTextMergeField } from '@/components/RichTextEditor';
+import {
+  normalizeHexColor,
+  PHOTO_FRAME_OVERRIDE_OPTIONS,
+  PHOTO_SHAPE_OVERRIDE_OPTIONS,
+  type PhotoFrameOverride,
+  type PhotoShapeOverride,
+} from '@/lib/site-content-shared';
 
 const FIELD_BASE_CLASS = 'mt-1 block w-full rounded-md border border-gray-300 px-3 py-2 text-sm font-normal text-gray-900 disabled:bg-gray-50 disabled:text-gray-500';
 const INPUT_CLASS = `${FIELD_BASE_CLASS} h-10`;
@@ -108,11 +115,150 @@ export function HtmlField({
   );
 }
 
-export function EditorSection({ title, children, defaultOpen = false, id }: { title: string; children: React.ReactNode; defaultOpen?: boolean; id?: string }) {
+export function EditorSection({
+  title,
+  description,
+  children,
+  defaultOpen = false,
+  id,
+}: {
+  title: string;
+  description?: string;
+  children: React.ReactNode;
+  defaultOpen?: boolean;
+  id?: string;
+}) {
   return (
     <details id={id} open={defaultOpen} className="scroll-mt-28 rounded-md border border-gray-200 p-4">
       <summary className="cursor-pointer font-semibold text-gray-900">{title}</summary>
+      {description && <p className="mt-1 text-xs text-gray-600">{description}</p>}
       <div className="mt-4 space-y-4">{children}</div>
     </details>
+  );
+}
+
+/**
+ * Shared optional hex color override field used across built-in pages, custom pages, and blocks.
+ * Empty string means "inherit from site theme / automatic contrast".
+ */
+export function OptionalColorField({
+  label,
+  value,
+  onChange,
+  placeholder = 'Inherit site color',
+  fallback = '#f5f0e8',
+  help,
+  size = 'md',
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+  fallback?: string;
+  help?: string;
+  size?: 'sm' | 'md';
+}) {
+  const normalized = normalizeHexColor(value, '');
+  const isCustom = Boolean(normalized);
+  const pickerHex = normalized || normalizeHexColor(fallback, '#f5f0e8');
+  const controlHeight = size === 'sm' ? 'h-9' : 'h-10';
+  const swatchSize = size === 'sm' ? 'h-9 w-9' : 'h-10 w-10';
+  const labelClass = size === 'sm' ? 'text-xs font-medium text-gray-700' : 'text-sm font-medium text-gray-700';
+
+  return (
+    <div>
+      <span className={`block ${labelClass}`}>{label}</span>
+      <div className="mt-1 flex items-center gap-1.5">
+        <div className={`relative ${swatchSize} shrink-0 overflow-hidden rounded-md border border-gray-300 bg-white`}>
+          <input
+            type="color"
+            value={pickerHex}
+            onChange={(event) => onChange(event.target.value)}
+            aria-label={`${label} picker`}
+            className={`absolute inset-0 h-full w-full cursor-pointer border-0 bg-transparent p-0.5 ${isCustom ? 'opacity-100' : 'opacity-0'}`}
+          />
+          {!isCustom && (
+            <span
+              aria-hidden="true"
+              className="pointer-events-none flex h-full w-full items-center justify-center bg-[linear-gradient(135deg,#f3f4f6_45%,#d1d5db_45%,#d1d5db_55%,#f3f4f6_55%)] text-[9px] font-semibold uppercase text-gray-600"
+            >
+              Auto
+            </span>
+          )}
+        </div>
+        <input
+          type="text"
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          onBlur={() => {
+            const trimmed = value.trim();
+            if (!trimmed) {
+              if (value !== '') onChange('');
+              return;
+            }
+            const cleaned = normalizeHexColor(trimmed, '');
+            if (cleaned) onChange(cleaned);
+          }}
+          placeholder={placeholder}
+          spellCheck={false}
+          aria-label={label}
+          className={`${controlHeight} min-w-0 flex-1 rounded-md border border-gray-300 bg-white px-2.5 font-mono text-xs text-gray-900 placeholder:font-sans placeholder:text-gray-400`}
+        />
+        {value.trim() && (
+          <button
+            type="button"
+            onClick={() => onChange('')}
+            className={`${controlHeight} shrink-0 rounded-md border border-gray-300 bg-white px-2.5 text-xs font-medium text-gray-700 hover:bg-gray-50`}
+          >
+            Reset
+          </button>
+        )}
+      </div>
+      {help && <p className="mt-1 text-xs text-gray-500">{help}</p>}
+    </div>
+  );
+}
+
+/** Shared section/page photo corner-shape & border/frame override pair. */
+export function PhotoStyleFields({
+  imageShape,
+  photoFrame,
+  onShapeChange,
+  onFrameChange,
+  inheritLabel = 'Match site',
+  help,
+}: {
+  imageShape: PhotoShapeOverride;
+  photoFrame: PhotoFrameOverride;
+  onShapeChange: (value: PhotoShapeOverride) => void;
+  onFrameChange: (value: PhotoFrameOverride) => void;
+  inheritLabel?: string;
+  help?: string;
+}) {
+  const shapeOptions = PHOTO_SHAPE_OVERRIDE_OPTIONS.map((opt) => (
+    opt.value === 'inherit' ? { ...opt, label: inheritLabel } : opt
+  ));
+  const frameOptions = PHOTO_FRAME_OVERRIDE_OPTIONS.map((opt) => (
+    opt.value === 'inherit' ? { ...opt, label: inheritLabel } : opt
+  ));
+
+  return (
+    <div className="space-y-1.5">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <SelectField
+          label="Photo shape"
+          value={imageShape}
+          onChange={(value) => onShapeChange(value as PhotoShapeOverride)}
+          options={shapeOptions}
+        />
+        <SelectField
+          label="Photo border"
+          value={photoFrame}
+          onChange={(value) => onFrameChange(value as PhotoFrameOverride)}
+          options={frameOptions}
+        />
+      </div>
+      {help && <p className="text-xs text-gray-500">{help}</p>}
+    </div>
   );
 }

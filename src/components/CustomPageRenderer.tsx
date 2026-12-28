@@ -4,6 +4,7 @@ import type { Product } from '@/lib/commerce';
 import type { ArtworkPiece } from '@/lib/portfolio';
 import type {
   CustomBlockSurface,
+  CustomBlockTextScale,
   CustomBlockWidth,
   CustomPageBlock,
   CustomPageContent,
@@ -12,15 +13,18 @@ import type {
 } from '@/lib/site-content-shared';
 import {
   bestInkForBackground,
+  buildSurfaceStyleVars,
   customNavKey,
   normalizeHexColor,
+  photoPresentationAttrs,
+  resolvePhotoPresentation,
   resolveThemeCanvas,
   safeSiteHref,
 } from '@/lib/site-content-shared';
 import { ShopProductCard } from '@/components/ProductCard';
 import { NewsletterSignup } from '@/components/NewsletterSignup';
 import { QuickContactForm } from '@/components/Footer';
-import { SectionEdgeDivider } from '@/components/BrandChrome';
+import { AnnouncementBar, SectionEdgeDivider } from '@/components/BrandChrome';
 import CmsEditAnchor from '@/components/admin/CmsEditAnchor';
 
 type CustomPageRendererProps = {
@@ -52,60 +56,64 @@ const ASPECT_CLASS: Record<'auto' | 'square' | 'portrait' | 'landscape' | 'natur
   landscape: 'aspect-[3/2]',
 };
 
-const IMAGE_SHAPE_CLASS: Record<'inherit' | 'square' | 'rounded' | 'pill' | 'arch', string> = {
-  inherit: 'rounded-card',
-  square: 'rounded-none',
-  rounded: 'rounded-2xl',
-  pill: 'rounded-[2rem]',
-  arch: 'rounded-t-[999px] rounded-b-xl',
-};
+function blockTextScaleClasses(scale: CustomBlockTextScale | undefined): {
+  heroHeading: string;
+  sectionHeading: string;
+  quote: string;
+  body: string;
+  proseScale: string;
+} {
+  if (scale === 'large') {
+    return {
+      heroHeading: 'text-4xl sm:text-6xl',
+      sectionHeading: 'text-3xl sm:text-5xl',
+      quote: 'text-3xl sm:text-4xl',
+      body: 'text-lg sm:text-xl',
+      proseScale: 'prose-base sm:prose-lg',
+    };
+  }
+  if (scale === 'compact') {
+    return {
+      heroHeading: 'text-2xl sm:text-4xl',
+      sectionHeading: 'text-xl sm:text-2xl',
+      quote: 'text-xl sm:text-2xl',
+      body: 'text-sm sm:text-base',
+      proseScale: 'prose-sm',
+    };
+  }
+  return {
+    heroHeading: 'text-3xl sm:text-5xl',
+    sectionHeading: 'text-2xl sm:text-3xl',
+    quote: 'text-2xl sm:text-3xl',
+    body: 'text-base sm:text-lg',
+    proseScale: 'prose-sm sm:prose-base',
+  };
+}
 
 function isHexLight(hex: string): boolean {
   return bestInkForBackground(hex).toLowerCase() !== '#ffffff';
-}
-
-function hexToRgbChannels(hex: string): string {
-  const clean = normalizeHexColor(hex, '#111827').slice(1);
-  const r = parseInt(clean.slice(0, 2), 16);
-  const g = parseInt(clean.slice(2, 4), 16);
-  const b = parseInt(clean.slice(4, 6), 16);
-  return `${r} ${g} ${b}`;
-}
-
-function surfaceInkVars(bgHex: string): React.CSSProperties {
-  const ink = bestInkForBackground(bgHex);
-  const inkRgb = hexToRgbChannels(ink);
-  return {
-    backgroundColor: bgHex,
-    color: ink,
-    '--color-heading': ink,
-    '--color-heading-rgb': inkRgb,
-    '--color-ink': ink,
-    '--color-ink-rgb': inkRgb,
-    '--color-ink-muted': ink,
-    '--color-ink-muted-rgb': inkRgb,
-    '--color-ink-subtle': ink,
-    '--color-ink-subtle-rgb': inkRgb,
-    '--color-border': ink,
-    '--color-border-rgb': inkRgb,
-  } as React.CSSProperties;
 }
 
 function resolveSurface(
   surface: CustomBlockSurface,
   customBgColor: string,
   theme: SiteTheme,
+  customTextColor?: string,
+  customHeadingColor?: string,
 ): {
   className: string;
   style?: React.CSSProperties;
   isDark: boolean;
 } {
   const canvas = resolveThemeCanvas(theme);
+  const textOverride = normalizeHexColor(customTextColor, '');
+  const headingOverride = normalizeHexColor(customHeadingColor, '');
+
   if (surface === 'brand') {
     const bg = normalizeHexColor(theme.primaryColor, '#111827');
     return {
       className: '',
-      style: surfaceInkVars(bg),
+      style: buildSurfaceStyleVars(bg, { textColor: textOverride, headingColor: headingOverride }) as React.CSSProperties,
       isDark: !isHexLight(bg),
     };
   }
@@ -114,14 +122,22 @@ function resolveSurface(
     const bg = normalizeHexColor(customBgColor, canvas.muted);
     return {
       className: '',
-      style: surfaceInkVars(bg),
+      style: buildSurfaceStyleVars(bg, { textColor: textOverride, headingColor: headingOverride }) as React.CSSProperties,
       isDark: !isHexLight(bg),
     };
   }
 
+  const overrideVars = (textOverride || headingOverride)
+    ? buildSurfaceStyleVars(
+        surface === 'tinted' ? canvas.muted : surface === 'elevated' ? canvas.elevated : canvas.page,
+        { textColor: textOverride, headingColor: headingOverride },
+      )
+    : undefined;
+
   if (surface === 'tinted') {
     return {
       className: 'bg-surface-muted text-ink border-y border-theme-border/60',
+      style: overrideVars as React.CSSProperties | undefined,
       isDark: !isHexLight(canvas.muted),
     };
   }
@@ -129,12 +145,14 @@ function resolveSurface(
   if (surface === 'elevated') {
     return {
       className: 'bg-surface-elevated text-ink border-y border-theme-border/70 shadow-sm',
+      style: overrideVars as React.CSSProperties | undefined,
       isDark: !isHexLight(canvas.elevated),
     };
   }
 
   return {
     className: 'text-ink',
+    style: overrideVars as React.CSSProperties | undefined,
     isDark: !isHexLight(canvas.page),
   };
 }
@@ -144,22 +162,30 @@ function SafeActionLink({
   label,
   variant,
   onDark,
+  buttonColor,
 }: {
   href: string;
   label: string;
   variant: 'primary' | 'secondary';
   onDark: boolean;
+  buttonColor?: string;
 }) {
   const safe = safeSiteHref(href);
   if (!label.trim() || !safe) return null;
   const external = /^https?:\/\//i.test(safe);
-  const className = variant === 'primary'
-    ? onDark
-      ? 'inline-flex items-center justify-center rounded-button bg-white text-gray-900 px-6 py-3 text-sm sm:text-base font-medium shadow-sm transition-opacity hover:opacity-90'
-      : 'btn-primary px-6 py-3 text-sm sm:text-base'
-    : onDark
-      ? 'inline-flex items-center justify-center rounded-button border border-white/60 text-white px-6 py-3 text-sm sm:text-base font-medium transition-colors hover:bg-white/15'
-      : 'btn-secondary px-6 py-3 text-sm sm:text-base';
+  const customBtn = variant === 'primary' ? normalizeHexColor(buttonColor, '') : '';
+  const customBtnStyle: React.CSSProperties | undefined = customBtn
+    ? { backgroundColor: customBtn, color: bestInkForBackground(customBtn), borderColor: customBtn }
+    : undefined;
+  const className = customBtn
+    ? 'inline-flex items-center justify-center rounded-button border-2 px-6 py-3 text-sm sm:text-base font-medium shadow-sm transition-opacity hover:opacity-90'
+    : variant === 'primary'
+      ? onDark
+        ? 'inline-flex items-center justify-center rounded-button bg-white text-gray-900 px-6 py-3 text-sm sm:text-base font-medium shadow-sm transition-opacity hover:opacity-90'
+        : 'btn-primary px-6 py-3 text-sm sm:text-base'
+      : onDark
+        ? 'inline-flex items-center justify-center rounded-button border border-white/60 text-white px-6 py-3 text-sm sm:text-base font-medium transition-colors hover:bg-white/15'
+        : 'btn-secondary px-6 py-3 text-sm sm:text-base';
 
   if (external || safe.startsWith('mailto:') || safe.startsWith('tel:')) {
     return (
@@ -167,6 +193,7 @@ function SafeActionLink({
         href={safe}
         {...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
         className={className}
+        style={customBtnStyle}
       >
         {label}
       </a>
@@ -174,7 +201,7 @@ function SafeActionLink({
   }
 
   return (
-    <Link href={safe} className={className}>
+    <Link href={safe} className={className} style={customBtnStyle}>
       {label}
     </Link>
   );
@@ -196,16 +223,23 @@ function gridColsClass(columns: 2 | 3 | 4): string {
   return 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-3';
 }
 
-function renderBlock(
+export function renderCustomPageBlock(
   block: CustomPageBlock,
   theme: SiteTheme,
   products: Product[],
   artworks: ArtworkPiece[],
   shopLayout?: Partial<ShopPageContent['layout']>,
 ) {
-  const surface = resolveSurface(block.surface, block.customBgColor, theme);
+  const surface = resolveSurface(
+    block.surface,
+    block.customBgColor,
+    theme,
+    block.customTextColor,
+    block.customHeadingColor,
+  );
   const centered = block.align === 'center';
   const containerClass = WIDTH_CLASS[block.width];
+  const scale = blockTextScaleClasses(block.textScale);
 
   if (block.type === 'hero') {
     const isTall = block.height === 'tall';
@@ -214,6 +248,8 @@ function renderBlock(
       (block.primaryLabel.trim() && safeSiteHref(block.primaryHref))
       || (block.secondaryLabel.trim() && safeSiteHref(block.secondaryHref)),
     );
+    const heroPhoto = resolvePhotoPresentation(theme, block);
+    const heroPhotoAttrs = photoPresentationAttrs(heroPhoto.shape, heroPhoto.frame);
 
     if (block.imagePlacement === 'background') {
       const darkTextOnHero = hasImage ? true : surface.isDark;
@@ -245,18 +281,18 @@ function renderBlock(
                 </p>
               )}
               {block.heading.trim() && (
-                <h2 className={`font-heading text-3xl sm:text-5xl font-bold tracking-tight ${hasImage ? 'text-white' : 'text-heading'}`}>
+                <h2 className={`font-heading ${scale.heroHeading} font-bold tracking-tight ${hasImage ? 'text-white' : 'text-heading'}`}>
                   {block.heading}
                 </h2>
               )}
               {block.subtitle.trim() && (
-                <p className={`mt-4 text-base sm:text-lg leading-relaxed ${hasImage ? 'text-white/90' : 'opacity-85'}`}>
+                <p className={`mt-4 ${scale.body} leading-relaxed ${hasImage ? 'text-white/90' : 'opacity-85'}`}>
                   {block.subtitle}
                 </p>
               )}
               {hasActions && (
                 <div className={`mt-7 flex flex-wrap gap-3 ${centered ? 'justify-center' : 'justify-start'}`}>
-                  <SafeActionLink href={block.primaryHref} label={block.primaryLabel} variant="primary" onDark={darkTextOnHero} />
+                  <SafeActionLink href={block.primaryHref} label={block.primaryLabel} variant="primary" onDark={darkTextOnHero} buttonColor={block.buttonColor} />
                   <SafeActionLink href={block.secondaryHref} label={block.secondaryLabel} variant="secondary" onDark={darkTextOnHero} />
                 </div>
               )}
@@ -274,7 +310,7 @@ function renderBlock(
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
               {hasImage && (
                 <div className={`lg:col-span-6 ${mediaFirst ? 'lg:order-1' : 'lg:order-2'}`}>
-                  <div className="overflow-hidden rounded-card bg-surface-muted shadow-sm">
+                  <div className="brand-photo overflow-hidden bg-surface-muted shadow-sm" {...heroPhotoAttrs}>
                     <img
                       src={block.image}
                       alt={block.imageAlt || block.heading || 'Hero image'}
@@ -290,18 +326,18 @@ function renderBlock(
                   </p>
                 )}
                 {block.heading.trim() && (
-                  <h2 className="font-heading text-3xl sm:text-5xl font-bold tracking-tight text-heading">
+                  <h2 className={`font-heading ${scale.heroHeading} font-bold tracking-tight text-heading`}>
                     {block.heading}
                   </h2>
                 )}
                 {block.subtitle.trim() && (
-                  <p className="mt-4 text-base sm:text-lg opacity-85 leading-relaxed">
+                  <p className={`mt-4 ${scale.body} opacity-85 leading-relaxed`}>
                     {block.subtitle}
                   </p>
                 )}
                 {hasActions && (
                   <div className={`mt-7 flex flex-wrap gap-3 ${centered ? 'justify-center' : 'justify-start'}`}>
-                    <SafeActionLink href={block.primaryHref} label={block.primaryLabel} variant="primary" onDark={surface.isDark} />
+                    <SafeActionLink href={block.primaryHref} label={block.primaryLabel} variant="primary" onDark={surface.isDark} buttonColor={block.buttonColor} />
                     <SafeActionLink href={block.secondaryHref} label={block.secondaryLabel} variant="secondary" onDark={surface.isDark} />
                   </div>
                 )}
@@ -316,7 +352,7 @@ function renderBlock(
       <section key={block.id} className={surface.className} style={surface.style}>
         <div className={`${containerClass} ${isTall ? 'py-16 sm:py-24' : 'py-10 sm:py-14'} space-y-8`}>
           {hasImage && (
-            <div className="overflow-hidden rounded-card bg-surface-muted shadow-sm">
+            <div className="brand-photo overflow-hidden bg-surface-muted shadow-sm" {...heroPhotoAttrs}>
               <img
                 src={block.image}
                 alt={block.imageAlt || block.heading || 'Hero banner'}
@@ -331,18 +367,18 @@ function renderBlock(
               </p>
             )}
             {block.heading.trim() && (
-              <h2 className="font-heading text-3xl sm:text-5xl font-bold tracking-tight text-heading">
+              <h2 className={`font-heading ${scale.heroHeading} font-bold tracking-tight text-heading`}>
                 {block.heading}
               </h2>
             )}
             {block.subtitle.trim() && (
-              <p className="mt-4 text-base sm:text-lg opacity-85 leading-relaxed">
+              <p className={`mt-4 ${scale.body} opacity-85 leading-relaxed`}>
                 {block.subtitle}
               </p>
             )}
             {hasActions && (
               <div className={`mt-7 flex flex-wrap gap-3 ${centered ? 'justify-center' : 'justify-start'}`}>
-                <SafeActionLink href={block.primaryHref} label={block.primaryLabel} variant="primary" onDark={surface.isDark} />
+                <SafeActionLink href={block.primaryHref} label={block.primaryLabel} variant="primary" onDark={surface.isDark} buttonColor={block.buttonColor} />
                 <SafeActionLink href={block.secondaryHref} label={block.secondaryLabel} variant="secondary" onDark={surface.isDark} />
               </div>
             )}
@@ -358,13 +394,13 @@ function renderBlock(
       <section key={block.id} className={surface.className} style={surface.style}>
         <div className={`${containerClass} py-10 sm:py-14 ${centered ? 'text-center' : 'text-left'}`}>
           {block.heading.trim() && (
-            <h2 className="font-heading text-2xl sm:text-3xl font-bold text-heading mb-4">
+            <h2 className={`font-heading ${scale.sectionHeading} font-bold text-heading mb-4`}>
               {block.heading}
             </h2>
           )}
           {block.bodyHtml.trim() && (
             <div
-              className={proseClass(surface.isDark, centered)}
+              className={`${proseClass(surface.isDark, centered)} ${scale.proseScale}`}
               dangerouslySetInnerHTML={{ __html: block.bodyHtml }}
             />
           )}
@@ -377,7 +413,12 @@ function renderBlock(
     const mediaFirst = block.mediaSide === 'left';
     const hasImage = Boolean(block.image.trim());
     const aspectClass = ASPECT_CLASS[block.imageAspect];
-    const shapeClass = IMAGE_SHAPE_CLASS[block.imageShape];
+    const splitPhoto = resolvePhotoPresentation(theme, block);
+    const splitPhotoAttrs = photoPresentationAttrs(splitPhoto.shape, splitPhoto.frame);
+    const cardVars = buildSurfaceStyleVars(block.cardBgColor);
+    const cardIsDark = block.cardBgColor?.trim()
+      ? !isHexLight(normalizeHexColor(block.cardBgColor, '#ffffff'))
+      : surface.isDark;
 
     return (
       <section key={block.id} className={surface.className} style={surface.style}>
@@ -385,7 +426,7 @@ function renderBlock(
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
             {hasImage && (
               <div className={`lg:col-span-6 ${mediaFirst ? 'lg:order-1' : 'lg:order-2'}`}>
-                <div className={`overflow-hidden bg-surface-muted shadow-sm ${shapeClass} ${aspectClass}`}>
+                <div className={`brand-photo overflow-hidden bg-surface-muted shadow-sm ${aspectClass}`} {...splitPhotoAttrs}>
                   <img
                     src={block.image}
                     alt={block.imageAlt || block.heading || 'Feature image'}
@@ -394,26 +435,29 @@ function renderBlock(
                 </div>
               </div>
             )}
-            <div className={`${hasImage ? 'lg:col-span-6' : 'lg:col-span-12'} ${mediaFirst ? 'lg:order-2' : 'lg:order-1'} ${centered ? 'text-center' : 'text-left'}`}>
+            <div
+              className={`${hasImage ? 'lg:col-span-6' : 'lg:col-span-12'} ${mediaFirst ? 'lg:order-2' : 'lg:order-1'} ${centered ? 'text-center' : 'text-left'} ${cardVars ? 'rounded-card p-6 sm:p-8 shadow-sm' : ''}`}
+              style={cardVars as React.CSSProperties | undefined}
+            >
               {block.eyebrow.trim() && (
                 <p className="text-xs sm:text-sm font-semibold uppercase tracking-[0.16em] opacity-75 mb-2">
                   {block.eyebrow}
                 </p>
               )}
               {block.heading.trim() && (
-                <h2 className="font-heading text-2xl sm:text-4xl font-bold text-heading mb-4">
+                <h2 className={`font-heading ${scale.sectionHeading} font-bold text-heading mb-4`}>
                   {block.heading}
                 </h2>
               )}
               {block.bodyHtml.trim() && (
                 <div
-                  className={proseClass(surface.isDark, centered)}
+                  className={`${proseClass(cardIsDark, centered)} ${scale.proseScale}`}
                   dangerouslySetInnerHTML={{ __html: block.bodyHtml }}
                 />
               )}
               {block.ctaLabel.trim() && safeSiteHref(block.ctaHref) && (
                 <div className={`mt-6 flex ${centered ? 'justify-center' : 'justify-start'}`}>
-                  <SafeActionLink href={block.ctaHref} label={block.ctaLabel} variant="primary" onDark={surface.isDark} />
+                  <SafeActionLink href={block.ctaHref} label={block.ctaLabel} variant="primary" onDark={cardIsDark} buttonColor={block.buttonColor} />
                 </div>
               )}
             </div>
@@ -424,19 +468,19 @@ function renderBlock(
   }
 
   if (block.type === 'gallery') {
-    const aspectClass = ASPECT_CLASS[block.aspect];
+    const defaultAspectClass = ASPECT_CLASS[block.aspect];
     return (
       <section key={block.id} className={surface.className} style={surface.style}>
         <div className={`${containerClass} py-10 sm:py-16`}>
           {(block.heading.trim() || block.intro.trim()) && (
             <div className={`mb-8 ${centered ? 'mx-auto max-w-2xl text-center' : 'max-w-2xl'}`}>
               {block.heading.trim() && (
-                <h2 className="font-heading text-2xl sm:text-3xl font-bold text-heading">
+                <h2 className={`font-heading ${scale.sectionHeading} font-bold text-heading`}>
                   {block.heading}
                 </h2>
               )}
               {block.intro.trim() && (
-                <p className="mt-2 text-base opacity-80 leading-relaxed">{block.intro}</p>
+                <p className={`mt-2 ${scale.body} opacity-80 leading-relaxed`}>{block.intro}</p>
               )}
             </div>
           )}
@@ -455,64 +499,90 @@ function renderBlock(
                     : 'columns-1 sm:columns-2 lg:columns-3 gap-5 space-y-5'
               }
             >
-              {block.images.map((image, index) => (
-                <figure key={`${image.url}-${index}`} className="break-inside-avoid overflow-hidden rounded-card bg-surface-elevated shadow-sm">
-                  <img
-                    src={image.url}
-                    alt={image.alt || image.caption || `Gallery photo ${index + 1}`}
-                    className="w-full h-auto block"
-                    loading="lazy"
-                  />
-                  {image.caption.trim() && (
-                    <figcaption className="px-3.5 py-2.5 text-xs sm:text-sm opacity-80">
-                      {image.caption}
-                    </figcaption>
-                  )}
-                </figure>
-              ))}
+              {block.images.map((image, index) => {
+                const resolved = resolvePhotoPresentation(theme, block, image);
+                const photoAttrs = photoPresentationAttrs(resolved.shape, resolved.frame);
+                const itemAspectClass = image.aspect && image.aspect !== 'inherit' ? ASPECT_CLASS[image.aspect] : '';
+                return (
+                  <figure key={`${image.url}-${index}`} className="break-inside-avoid">
+                    <div className={`brand-photo overflow-hidden bg-surface-muted shadow-sm ${itemAspectClass}`} {...photoAttrs}>
+                      <img
+                        src={image.url}
+                        alt={image.alt || image.caption || `Gallery photo ${index + 1}`}
+                        className={`w-full block ${itemAspectClass ? 'h-full object-cover' : 'h-auto'}`}
+                        loading="lazy"
+                      />
+                    </div>
+                    {image.caption.trim() && (
+                      <figcaption className="px-1 pt-2 text-xs sm:text-sm opacity-80">
+                        {image.caption}
+                      </figcaption>
+                    )}
+                  </figure>
+                );
+              })}
             </div>
           ) : block.layout === 'strip' ? (
             <div className="flex gap-4 overflow-x-auto snap-x snap-mandatory pb-3">
-              {block.images.map((image, index) => (
-                <figure
-                  key={`${image.url}-${index}`}
-                  className="snap-start shrink-0 w-72 sm:w-80 overflow-hidden rounded-card bg-surface-elevated shadow-sm"
-                >
-                  <div className={`overflow-hidden bg-surface-muted ${aspectClass || 'aspect-[4/3]'}`}>
-                    <img
-                      src={image.url}
-                      alt={image.alt || image.caption || `Gallery photo ${index + 1}`}
-                      className="h-full w-full object-cover"
-                      loading="lazy"
-                    />
-                  </div>
-                  {image.caption.trim() && (
-                    <figcaption className="px-3.5 py-2.5 text-xs sm:text-sm opacity-80">
-                      {image.caption}
-                    </figcaption>
-                  )}
-                </figure>
-              ))}
+              {block.images.map((image, index) => {
+                const resolved = resolvePhotoPresentation(theme, block, image);
+                const photoAttrs = photoPresentationAttrs(resolved.shape, resolved.frame);
+                const itemAspectClass = image.aspect && image.aspect !== 'inherit'
+                  ? (ASPECT_CLASS[image.aspect] || 'aspect-[4/3]')
+                  : (defaultAspectClass || 'aspect-[4/3]');
+                return (
+                  <figure
+                    key={`${image.url}-${index}`}
+                    className="snap-start shrink-0 w-72 sm:w-80"
+                  >
+                    <div className={`brand-photo overflow-hidden bg-surface-muted shadow-sm ${itemAspectClass}`} {...photoAttrs}>
+                      <img
+                        src={image.url}
+                        alt={image.alt || image.caption || `Gallery photo ${index + 1}`}
+                        className="h-full w-full object-cover"
+                        loading="lazy"
+                      />
+                    </div>
+                    {image.caption.trim() && (
+                      <figcaption className="px-1 pt-2 text-xs sm:text-sm opacity-80">
+                        {image.caption}
+                      </figcaption>
+                    )}
+                  </figure>
+                );
+              })}
             </div>
           ) : (
             <div className={`grid ${gridColsClass(block.columns)} gap-5`}>
-              {block.images.map((image, index) => (
-                <figure key={`${image.url}-${index}`} className="overflow-hidden rounded-card bg-surface-elevated shadow-sm">
-                  <div className={`overflow-hidden bg-surface-muted ${aspectClass}`}>
-                    <img
-                      src={image.url}
-                      alt={image.alt || image.caption || `Gallery photo ${index + 1}`}
-                      className={`w-full ${aspectClass ? 'h-full object-cover' : 'h-auto'}`}
-                      loading="lazy"
-                    />
-                  </div>
-                  {image.caption.trim() && (
-                    <figcaption className="px-3.5 py-2.5 text-xs sm:text-sm opacity-80">
-                      {image.caption}
-                    </figcaption>
-                  )}
-                </figure>
-              ))}
+              {block.images.map((image, index) => {
+                const resolved = resolvePhotoPresentation(theme, block, image);
+                const photoAttrs = photoPresentationAttrs(resolved.shape, resolved.frame);
+                const itemAspectClass = image.aspect && image.aspect !== 'inherit'
+                  ? ASPECT_CLASS[image.aspect]
+                  : defaultAspectClass;
+                return (
+                  <figure key={`${image.url}-${index}`}>
+                    <div className={`brand-photo overflow-hidden bg-surface-muted shadow-sm ${itemAspectClass}`} {...photoAttrs}>
+                      <img
+                        src={image.url}
+                        alt={image.alt || image.caption || `Gallery photo ${index + 1}`}
+                        className={`w-full ${itemAspectClass ? 'h-full object-cover' : 'h-auto'}`}
+                        loading="lazy"
+                      />
+                    </div>
+                    {image.caption.trim() && (
+                      <figcaption className="px-1 pt-2 text-xs sm:text-sm opacity-80">
+                        {image.caption}
+                      </figcaption>
+                    )}
+                  </figure>
+                );
+              })}
+            </div>
+          )}
+          {block.ctaLabel.trim() && safeSiteHref(block.ctaHref) && (
+            <div className={`mt-8 flex ${centered ? 'justify-center' : 'justify-start'}`}>
+              <SafeActionLink href={block.ctaHref} label={block.ctaLabel} variant="primary" onDark={surface.isDark} buttonColor={block.buttonColor} />
             </div>
           )}
         </div>
@@ -538,12 +608,12 @@ function renderBlock(
           {(block.heading.trim() || block.intro.trim()) && (
             <div className={`mb-8 ${centered ? 'mx-auto max-w-2xl text-center' : 'max-w-2xl'}`}>
               {block.heading.trim() && (
-                <h2 className="font-heading text-2xl sm:text-3xl font-bold text-heading">
+                <h2 className={`font-heading ${scale.sectionHeading} font-bold text-heading`}>
                   {block.heading}
                 </h2>
               )}
               {block.intro.trim() && (
-                <p className="mt-2 text-base opacity-80 leading-relaxed">{block.intro}</p>
+                <p className={`mt-2 ${scale.body} opacity-80 leading-relaxed`}>{block.intro}</p>
               )}
             </div>
           )}
@@ -552,13 +622,15 @@ function renderBlock(
             {block.items.map((item) => {
               const safeHref = safeSiteHref(item.linkHref);
               const external = safeHref ? /^https?:\/\//i.test(safeHref) : false;
+              const itemPhoto = resolvePhotoPresentation(theme, block, item);
+              const itemPhotoAttrs = photoPresentationAttrs(itemPhoto.shape, itemPhoto.frame);
               return (
                 <article
                   key={item.id}
                   className={`flex flex-col ${cardClass} ${centered ? 'text-center items-center' : 'text-left'}`}
                 >
                   {item.image.trim() && (
-                    <div className="mb-4 w-full overflow-hidden rounded-lg bg-surface-muted aspect-[4/3]">
+                    <div className="brand-photo mb-4 w-full overflow-hidden bg-surface-muted aspect-[4/3]" {...itemPhotoAttrs}>
                       <img
                         src={item.image}
                         alt={item.imageAlt || item.title || 'Column image'}
@@ -574,7 +646,7 @@ function renderBlock(
                   )}
                   {item.bodyHtml.trim() && (
                     <div
-                      className={`text-sm sm:text-base flex-1 ${proseClass(surface.isDark, centered)}`}
+                      className={`text-sm sm:text-base flex-1 ${proseClass(surface.isDark, centered)} ${scale.proseScale}`}
                       dangerouslySetInnerHTML={{ __html: item.bodyHtml }}
                     />
                   )}
@@ -613,7 +685,7 @@ function renderBlock(
       <section key={block.id} className={surface.className} style={surface.style}>
         <div className={`${containerClass} py-12 sm:py-18`}>
           <blockquote className={centered ? 'mx-auto max-w-3xl text-center' : 'max-w-3xl border-l-4 border-current/30 pl-6'}>
-            <p className="font-heading text-2xl sm:text-3xl leading-snug text-heading">
+            <p className={`font-heading ${scale.quote} leading-snug text-heading`}>
               “{block.quote}”
             </p>
             {(block.attribution.trim() || block.role.trim()) && (
@@ -637,17 +709,17 @@ function renderBlock(
         <div className={`${containerClass} py-12 sm:py-16 ${centered ? 'text-center' : 'text-left'}`}>
           <div className={centered ? 'mx-auto max-w-2xl' : 'max-w-2xl'}>
             {block.heading.trim() && (
-              <h2 className="font-heading text-2xl sm:text-4xl font-bold text-heading">
+              <h2 className={`font-heading ${scale.sectionHeading} font-bold text-heading`}>
                 {block.heading}
               </h2>
             )}
             {block.body.trim() && (
-              <p className="mt-3 text-base sm:text-lg opacity-85 leading-relaxed">
+              <p className={`mt-3 ${scale.body} opacity-85 leading-relaxed`}>
                 {block.body}
               </p>
             )}
             <div className={`mt-6 flex flex-wrap gap-3 ${centered ? 'justify-center' : 'justify-start'}`}>
-              <SafeActionLink href={block.primaryHref} label={block.primaryLabel} variant="primary" onDark={surface.isDark} />
+              <SafeActionLink href={block.primaryHref} label={block.primaryLabel} variant="primary" onDark={surface.isDark} buttonColor={block.buttonColor} />
               <SafeActionLink href={block.secondaryHref} label={block.secondaryLabel} variant="secondary" onDark={surface.isDark} />
             </div>
           </div>
@@ -657,18 +729,52 @@ function renderBlock(
   }
 
   // embed block
+  if (block.module === 'marquee') {
+    const text = (block.marqueeText || block.heading || '').trim();
+    if (!text) return null;
+    const tone = block.surface === 'brand'
+      ? 'primary'
+      : block.surface === 'custom'
+        ? 'custom'
+        : block.surface === 'tinted' || block.surface === 'elevated'
+          ? 'surface'
+          : 'primary';
+    return (
+      <div key={block.id}>
+        <AnnouncementBar
+          announcement={{
+            enabled: true,
+            text,
+            separator: block.marqueeSeparator || '✦',
+            linkHref: block.linkHref || '',
+            linkLabel: block.linkLabel || '',
+            style: block.marqueeStyle || 'marquee',
+            size: block.marqueeSize || 'compact',
+            tone,
+            customColor: block.customBgColor || theme.primaryColor,
+            textColor: block.customTextColor || '',
+            placement: 'below-header',
+          }}
+          theme={theme}
+          seamlessBottom
+        />
+      </div>
+    );
+  }
+
   if (block.module === 'divider') {
     if (block.dividerStyle === 'space') {
       return <div key={block.id} className="h-10 sm:h-16" aria-hidden="true" />;
     }
     if (block.dividerStyle === 'wave' || block.dividerStyle === 'scallop') {
       const color = normalizeHexColor(block.dividerColor, '') || 'var(--color-accent)';
+      const bottomColor = normalizeHexColor(block.dividerBottomColor, '') || 'var(--surface-page)';
       return (
         <div key={block.id} className="w-full" aria-hidden="true">
           <SectionEdgeDivider
             edge={block.dividerStyle}
             topColor={color}
-            bottomColor="var(--surface-page)"
+            bottomColor={bottomColor}
             ruleColor={color}
           />
         </div>
@@ -849,14 +955,7 @@ export default function CustomPageRenderer({
   artworks = [],
   shopLayout,
 }: CustomPageRendererProps) {
-  const customCanvas = normalizeHexColor(page.canvasColor, '');
-  const pageWrapperStyle: React.CSSProperties | undefined = customCanvas
-    ? ({
-      ...surfaceInkVars(customCanvas),
-      '--surface-page': customCanvas,
-      '--surface-page-rgb': hexToRgbChannels(customCanvas),
-    } as React.CSSProperties)
-    : undefined;
+  const pageWrapperStyle = buildSurfaceStyleVars(page.canvasColor, { includePageSurface: true }) as React.CSSProperties | undefined;
 
   const headerSurface = resolveSurface(page.headerSurface, '', theme);
 
@@ -895,7 +994,7 @@ export default function CustomPageRenderer({
             This page has no blocks yet. Add sections in Studio to start designing it.
           </div>
         ) : (
-          page.blocks.map((block) => renderBlock(block, theme, products, artworks, shopLayout))
+          page.blocks.map((block) => renderCustomPageBlock(block, theme, products, artworks, shopLayout))
         )}
       </div>
     </div>

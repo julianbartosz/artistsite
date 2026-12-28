@@ -11,6 +11,13 @@ import {
   pickVariantUrl,
   shouldUnoptimizeImage,
 } from '@/lib/image-variant-url';
+import {
+  photoPresentationAttrs,
+  type ImageShape,
+  type PhotoFrame,
+  type PhotoFrameOverride,
+  type PhotoShapeOverride,
+} from '@/lib/site-content-shared';
 
 export type ImageCarouselProps = {
   images: string[];
@@ -42,6 +49,9 @@ export type ImageCarouselProps = {
   hoverSwap?: boolean;
   /** Preserve the artwork's intrinsic aspect ratio instead of cropping into a fixed box. */
   naturalAspect?: boolean;
+  /** Optional per-section / per-page photo shape & border override. */
+  photoShape?: ImageShape | PhotoShapeOverride;
+  photoFrame?: PhotoFrame | PhotoFrameOverride;
   /** Optional badges, wishlist buttons, or overlays rendered inside the frame. */
   children?: React.ReactNode;
 };
@@ -68,6 +78,8 @@ export default function ImageCarousel({
   enableKeyboard = false,
   hoverSwap = false,
   naturalAspect = false,
+  photoShape,
+  photoFrame,
   children,
 }: ImageCarouselProps) {
   const safeImages = images.length > 0 ? images : [PRODUCT_IMAGE_FALLBACK];
@@ -285,6 +297,7 @@ export default function ImageCarousel({
   return (
     <div
       className={`group/carousel ${className}`}
+      {...photoPresentationAttrs(photoShape, photoFrame)}
       role={hasMultiple ? 'region' : undefined}
       aria-roledescription={hasMultiple ? 'carousel' : undefined}
       aria-label={hasMultiple ? `${alt} photos` : undefined}

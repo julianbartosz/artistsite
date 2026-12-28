@@ -1,7 +1,9 @@
+import type React from 'react';
 import type { Metadata } from 'next';
 import { getAllArtworks, getUniqueCategories } from '@/lib/portfolio';
 import { getSiteContent, listingHeroPaddingClass } from '@/lib/site-content';
 import {
+  buildSurfaceStyleVars,
   publishableSketchbooks,
   resolvePortfolioFilterCategories,
 } from '@/lib/site-content-shared';
@@ -77,22 +79,28 @@ export default async function PortfolioPage({
       : 'all';
 
   const heroPadding = listingHeroPaddingClass(pageContent.hero.height);
+  const title = pageContent.title.trim();
   const subtitle = pageContent.subtitle.trim();
   const headerAlign = pageContent.layout.headerAlign ?? 'center';
+  const pageCanvasStyle = buildSurfaceStyleVars(pageContent.canvasColor, { includePageSurface: true }) as React.CSSProperties | undefined;
 
   return (
-    <div className="min-h-screen bg-surface text-ink">
-      <section className="relative group bg-surface border-b border-theme-border">
-        <CmsEditAnchor targetKey="portfolio:listing" />
-        <div className={`max-w-7xl mx-auto page-x ${heroPadding}`}>
-          <div className={headerAlign === 'left' ? 'text-left' : 'text-center'}>
-            <h1 className={`text-3xl md:text-5xl font-bold text-heading ${subtitle ? 'mb-4' : ''}`}>{pageContent.title}</h1>
-            {subtitle ? (
-              <p className={`text-lg text-ink-muted max-w-2xl ${headerAlign === 'left' ? '' : 'mx-auto'}`}>{subtitle}</p>
-            ) : null}
+    <div className="min-h-screen bg-surface text-ink" style={pageCanvasStyle}>
+      {(title || subtitle) && (
+        <section className="relative group bg-surface border-b border-theme-border">
+          <CmsEditAnchor targetKey="portfolio:listing" />
+          <div className={`max-w-7xl mx-auto page-x ${heroPadding}`}>
+            <div className={headerAlign === 'left' ? 'text-left' : 'text-center'}>
+              {title && (
+                <h1 className={`text-3xl md:text-5xl font-bold text-heading ${subtitle ? 'mb-4' : ''}`}>{title}</h1>
+              )}
+              {subtitle ? (
+                <p className={`text-lg text-ink-muted max-w-2xl ${headerAlign === 'left' ? '' : 'mx-auto'}`}>{subtitle}</p>
+              ) : null}
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
+      )}
 
       <div className="max-w-7xl mx-auto page-x py-10 md:py-12">
         {hasSketchbooks && sketchbooksPlacement === 'top' && (

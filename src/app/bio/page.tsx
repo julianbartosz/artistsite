@@ -1,9 +1,13 @@
+import type React from 'react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { getSiteContent } from '@/lib/site-content';
 import {
+  buildSurfaceStyleVars,
   htmlHasVisibleText,
+  listingHeroPaddingClass,
   normalizeBioSectionOrder,
+  photoPresentationAttrs,
   splitPlainParagraphs,
   type BioPageContent,
   type BioSectionKey,
@@ -32,10 +36,13 @@ function BioHero({ bio }: { bio: BioPageContent }) {
   const hasPortrait = Boolean(bio.hero.portraitImage);
   const introParagraphs = splitPlainParagraphs(bio.hero.subtitle);
   const hasCtas = Boolean(bio.hero.ctaPortfolio.trim() || bio.hero.ctaContact.trim());
+  const heroPadding = listingHeroPaddingClass(bio.hero.height ?? 'compact');
+  const alignLeft = hasPortrait ? bio.hero.headerAlign !== 'center' : bio.hero.headerAlign === 'left';
+  const portraitAttrs = photoPresentationAttrs(bio.hero.imageShape, bio.hero.photoFrame);
   return (
-    <section className="relative group bg-surface-muted section-space-tight">
+    <section className={`relative group bg-surface-muted ${heroPadding}`}>
       <CmsEditAnchor targetKey="bio:hero" />
-      <div className={`${hasPortrait ? 'max-w-6xl' : 'max-w-2xl text-center'} mx-auto px-6`}>
+      <div className={`${hasPortrait ? 'max-w-6xl' : 'max-w-2xl'} mx-auto px-6 ${alignLeft ? 'text-left' : 'text-center'}`}>
         <div className={hasPortrait ? 'grid grid-cols-1 lg:grid-cols-2 gap-10 lg:gap-12 items-center' : ''}>
           <div>
             <h1 className="text-3xl lg:text-4xl font-bold text-heading mb-6">
@@ -49,7 +56,7 @@ function BioHero({ bio }: { bio: BioPageContent }) {
               </div>
             )}
             {hasCtas && (
-              <div className={`flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-4 ${hasPortrait ? '' : 'justify-center'}`}>
+              <div className={`flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-4 ${alignLeft ? '' : 'justify-center'}`}>
                 {bio.hero.ctaPortfolio.trim() && (
                   <Link
                     href="/portfolio"
@@ -71,16 +78,18 @@ function BioHero({ bio }: { bio: BioPageContent }) {
           </div>
           {bio.hero.portraitImage && (
             <div className="relative">
-              <div className="relative w-full max-w-xs mx-auto lg:max-w-none aspect-[3/4] lg:aspect-[4/5] rounded-card overflow-hidden shadow-xl">
-                <OptimizedImage
-                  src={bio.hero.portraitImage}
-                  alt={bio.hero.portraitImageAlt.trim() || 'Artist portrait'}
-                  variantSize="lg"
-                  fill
-                  className="object-cover"
-                  sizes="(max-width: 1024px) 100vw, 50vw"
-                  priority
-                />
+              <div className="brand-photo relative w-full max-w-xs mx-auto lg:max-w-none aspect-[3/4] lg:aspect-[4/5] overflow-hidden shadow-xl" {...portraitAttrs}>
+                <div className="relative h-full w-full overflow-hidden">
+                  <OptimizedImage
+                    src={bio.hero.portraitImage}
+                    alt={bio.hero.portraitImageAlt.trim() || 'Artist portrait'}
+                    variantSize="lg"
+                    fill
+                    className="object-cover"
+                    sizes="(max-width: 1024px) 100vw, 50vw"
+                    priority
+                  />
+                </div>
               </div>
             </div>
           )}
@@ -295,8 +304,10 @@ export default async function BioPage() {
     sections.push(renderBioSection(key, bio));
   }
 
+  const pageCanvasStyle = buildSurfaceStyleVars(bio.canvasColor, { includePageSurface: true }) as React.CSSProperties | undefined;
+
   return (
-    <div className="bg-surface">
+    <div className="bg-surface text-ink" style={pageCanvasStyle}>
       <BioHero bio={bio} />
       {sections}
     </div>

@@ -1,23 +1,68 @@
 import { render, screen } from '@testing-library/react';
 import { Footer } from '@/components/Footer';
 import {
+  DEFAULT_HOME_PAGE,
   DEFAULT_NAVIGATION,
   DEFAULT_SITE_IDENTITY,
   LEGAL_PAGES,
+  buildSurfaceStyleVars,
+  createCustomPageBlock,
+  homeBlockOrderKey,
   instagramProfileHref,
   isMeaningfulSiteText,
+  normalizeHomeSectionOrder,
   normalizeNavigation,
+  resolveHomeSectionRenderPlan,
   safeExternalHref,
 } from '@/lib/site-content-shared';
+import { cmsEditHref } from '@/lib/cms-edit-map';
 import { createCollectorFeedToken, verifyCollectorFeedToken } from '@/lib/collector-feed-token';
 
 describe('Footer Component', () => {
   it('renders footer content correctly', () => {
     render(<Footer />);
 
-    expect(screen.getByText(new RegExp(`© ${new Date().getFullYear()} Michal Elena`))).toBeInTheDocument();
+    expect(screen.getByText(new RegExp(`© ${new Date().getFullYear()} ${DEFAULT_SITE_IDENTITY.copyrightName}`))).toBeInTheDocument();
     expect(screen.getByText(/All rights reserved\./)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Report a problem' })).toBeInTheDocument();
+  });
+
+  it('renders visual extra callout image, CTA, styled quick contact card, and hides middle columns when disabled', () => {
+    render(
+      <Footer
+        siteIdentity={{
+          ...DEFAULT_SITE_IDENTITY,
+          footer: {
+            ...DEFAULT_SITE_IDENTITY.footer,
+            showBrandBlock: false,
+            showQuickLinks: false,
+            showLegal: true,
+            quickContact: {
+              show: true,
+              heading: "Let's chat!",
+              buttonLabel: 'Send',
+              cardColor: '#3d5a3e',
+            },
+            extraColumn: {
+              show: true,
+              heading: 'Join my Print Club!',
+              bodyHtml: '<p>Monthly mail prints.</p>',
+              image: 'https://example.com/club.jpg',
+              imageShape: 'circle',
+              ctaLabel: 'Join now',
+              ctaHref: '/shop',
+            },
+          },
+        }}
+      />,
+    );
+
+    expect(screen.getByRole('heading', { name: "Let's chat!" })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Join my Print Club!' })).toHaveClass('rounded-full');
+    expect(screen.getByRole('link', { name: 'Join now' })).toHaveAttribute('href', '/shop');
+    expect(screen.queryByRole('heading', { name: 'Quick Links' })).not.toBeInTheDocument();
+    // Legal links fold cleanly into the bottom bar when middle columns are hidden
+    expect(screen.getByRole('link', { name: 'Privacy Policy' })).toHaveAttribute('href', '/privacy');
   });
 
   it('renders social media links', () => {
@@ -165,5 +210,40 @@ describe('Footer Component', () => {
       if (previousAlt === undefined) delete process.env.AUTH_SECRET;
       else process.env.AUTH_SECRET = previousAlt;
     }
+  });
+
+  it('interleaves custom homepage blocks cleanly and starts blocks without template filler copy', () => {
+    const marquee = createCustomPageBlock('embed');
+    const split = createCustomPageBlock('split');
+    expect(split.type).toBe('split');
+    if (split.type === 'split') {
+      expect(split.heading).toBe('');
+      expect(split.bodyHtml).toBe('');
+    }
+
+    const order = normalizeHomeSectionOrder(
+      ['hero', homeBlockOrderKey(marquee.id), 'featured', homeBlockOrderKey('removed-id')],
+      [marquee.id, split.id],
+    );
+    expect(order[0]).toBe('hero');
+    expect(order[1]).toBe(homeBlockOrderKey(marquee.id));
+    expect(order).not.toContain(homeBlockOrderKey('removed-id'));
+    expect(order).toContain(homeBlockOrderKey(split.id));
+
+    const plan = resolveHomeSectionRenderPlan({
+      ...DEFAULT_HOME_PAGE,
+      blocks: [marquee, split],
+      sectionOrder: [homeBlockOrderKey(marquee.id), 'hero', homeBlockOrderKey(split.id)],
+    });
+    expect(plan.beforeHero).toEqual([homeBlockOrderKey(marquee.id)]);
+    expect(plan.afterHero[0]).toBe(homeBlockOrderKey(split.id));
+
+    const surface = buildSurfaceStyleVars('#ffb3c1', { textColor: '#1a2e1a', includePageSurface: true });
+    expect(surface).toMatchObject({
+      backgroundColor: '#ffb3c1',
+      color: '#1a2e1a',
+      '--surface-page': '#ffb3c1',
+    });
+    expect(cmsEditHref('portfolio:sketchbooks')).toBe('/admin?tab=portfolio&view=sketchbooks');
   });
 });

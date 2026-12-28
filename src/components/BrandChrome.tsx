@@ -124,7 +124,7 @@ export function AnnouncementBar({ announcement, theme, seamlessBottom = false }:
           fontWeight: isDisplay ? 'var(--heading-weight, 600)' : undefined,
         }}
       >
-        <div className={`flex items-center ${isDisplay ? 'py-4 sm:py-5 pr-14' : 'py-2.5 pr-12'}`}>
+        <div className={`flex items-center ${isDisplay ? 'py-4 sm:py-5' : 'py-2.5'}`}>
           <div
             className="brand-marquee-track"
             data-paused={paused ? 'true' : 'false'}
@@ -139,7 +139,7 @@ export function AnnouncementBar({ announcement, theme, seamlessBottom = false }:
           </div>
         </div>
         <div
-          className="pointer-events-none absolute inset-y-0 right-0 flex items-center pl-8 pr-2.5"
+          className="brand-marquee-controls pointer-events-none absolute inset-y-0 right-0 flex items-center pl-8 pr-2.5"
           style={{
             background: `linear-gradient(90deg, transparent 0%, ${bg} 42%, ${bg} 100%)`,
           }}
@@ -149,7 +149,7 @@ export function AnnouncementBar({ announcement, theme, seamlessBottom = false }:
             onClick={() => setPaused((prev) => !prev)}
             aria-pressed={paused}
             aria-label={paused ? 'Play scrolling announcement' : 'Pause scrolling announcement'}
-            className={`pointer-events-auto inline-flex items-center justify-center rounded-full border hover:bg-black/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-current transition-colors ${
+            className={`brand-marquee-pause inline-flex items-center justify-center rounded-full border hover:bg-black/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-current transition-colors ${
               isDisplay ? 'w-9 h-9' : 'w-7 h-7'
             }`}
             style={{

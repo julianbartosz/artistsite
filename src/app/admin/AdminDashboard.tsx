@@ -28,7 +28,7 @@ import {
   ExternalLink,
   Store,
   Sparkles,
-  HelpCircle,
+  Flag,
 } from 'lucide-react';
 import SiteFeedbackModal from '@/components/SiteFeedbackModal';
 
@@ -58,6 +58,13 @@ const AdminSiteContent = dynamic(() => import('@/components/AdminSiteContent'), 
   loading: () => <TabPanelFallback />,
   ssr: false,
 });
+const AdminSketchbooksPanel = dynamic(
+  () => import('@/components/admin/SketchbooksEditor').then((mod) => ({ default: mod.AdminSketchbooksPanel })),
+  {
+    loading: () => <TabPanelFallback />,
+    ssr: false,
+  },
+);
 const AnalyticsDashboard = dynamic(() => import('@/components/AnalyticsDashboard'), {
   loading: () => <TabPanelFallback />,
   ssr: false,
@@ -235,6 +242,8 @@ export default function AdminDashboard({ initialTab = null }: AdminDashboardProp
       : activeTab === 'products' && rawViewParam === 'consignment'
         ? 'consignment'
         : 'catalog';
+  const portfolioView: 'artworks' | 'sketchbooks' =
+    activeTab === 'portfolio' && rawViewParam === 'sketchbooks' ? 'sketchbooks' : 'artworks';
   const ordersView: 'orders' | 'jobs' =
     activeTab === 'orders' && rawViewParam === 'jobs' ? 'jobs' : 'orders';
   const inboxView: 'messages' | 'feedback' =
@@ -291,6 +300,7 @@ export default function AdminDashboard({ initialTab = null }: AdminDashboardProp
     if (options?.view) {
       if (
         options.view === 'catalog' ||
+        options.view === 'artworks' ||
         options.view === 'orders' ||
         options.view === 'messages' ||
         options.view === 'newsletters' ||
@@ -303,7 +313,7 @@ export default function AdminDashboard({ initialTab = null }: AdminDashboardProp
       }
     } else if (tab !== activeTab) {
       params.delete('view');
-    } else if (tab !== 'newsletter' && tab !== 'products' && tab !== 'orders' && tab !== 'marketing' && tab !== 'inbox' && tab !== 'settings') {
+    } else if (tab !== 'newsletter' && tab !== 'products' && tab !== 'portfolio' && tab !== 'orders' && tab !== 'marketing' && tab !== 'inbox' && tab !== 'settings') {
       params.delete('view');
     }
     if (tab === 'orders' && options?.job) {
@@ -812,15 +822,6 @@ export default function AdminDashboard({ initialTab = null }: AdminDashboardProp
           <div className="flex shrink-0 items-center gap-1 sm:gap-2">
             <button
               type="button"
-              onClick={() => setFeedbackOpen(true)}
-              aria-label="Report a problem"
-              title="Report a problem or idea"
-              className="hidden h-8 w-8 items-center justify-center rounded-md text-gray-500 transition-colors hover:bg-white hover:text-gray-900 md:inline-flex"
-            >
-              <HelpCircle size={16} aria-hidden="true" />
-            </button>
-            <button
-              type="button"
               id="admin-tab-settings"
               aria-current={activeTab === 'settings' ? 'page' : undefined}
               onClick={() => selectTab('settings')}
@@ -906,7 +907,11 @@ export default function AdminDashboard({ initialTab = null }: AdminDashboardProp
       {/* Tab Content */}
       <div role="tabpanel" id={`admin-panel-${activeTab}`} aria-labelledby={`admin-tab-${activeTab}`}>
         {activeTab === 'overview' && renderOverview()}
-        {activeTab === 'pages' && <AdminSiteContent />}
+        {activeTab === 'pages' && (
+          <AdminSiteContent
+            onOpenStudioTab={(tab, options) => selectTab(tab as AdminTab, undefined, options)}
+          />
+        )}
         {activeTab === 'posts' && <AdminContentManager section="posts" />}
         {activeTab === 'inbox' && (
           <div className="space-y-4">
@@ -1084,7 +1089,52 @@ export default function AdminDashboard({ initialTab = null }: AdminDashboardProp
           </div>
         )}
         {activeTab === 'portfolio' && (
-          <AdminContentManager section="artworks" />
+          <div className="space-y-6">
+            <div className="flex flex-col gap-3 border-b border-gray-200 pb-4 sm:flex-row sm:items-end sm:justify-between">
+              <div>
+                <h2 className="text-xl font-semibold text-gray-900">Portfolio</h2>
+                <p className="text-sm text-gray-600">
+                  {portfolioView === 'sketchbooks'
+                    ? 'Upload physical sketchbooks, zines, and scanned notebooks to flip through on your portfolio.'
+                    : 'Manage your public gallery artworks, series categories, and availability.'}
+                </p>
+              </div>
+              <div className="flex shrink-0 flex-wrap gap-2" role="tablist" aria-label="Portfolio workspace">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={portfolioView === 'artworks'}
+                  onClick={() => selectTab('portfolio', undefined, { view: 'artworks' })}
+                  className={`shrink-0 whitespace-nowrap rounded-md px-3.5 py-2 text-sm font-medium transition-colors ${
+                    portfolioView === 'artworks'
+                      ? 'bg-gray-900 text-white'
+                      : 'border border-gray-300 bg-white text-gray-700 hover:bg-gray-50'
+                  }`}
+                >
+                  Artworks
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={portfolioView === 'sketchbooks'}
+                  onClick={() => selectTab('portfolio', undefined, { view: 'sketchbooks' })}
+                  className={`shrink-0 whitespace-nowrap rounded-md px-3.5 py-2 text-sm font-medium transition-colors ${
+                    portfolioView === 'sketchbooks'
+                      ? 'bg-gray-900 text-white'
+                      : 'border border-gray-300 bg-white text-gray-700 hover:bg-gray-50'
+                  }`}
+                >
+                  Sketchbooks
+                </button>
+              </div>
+            </div>
+
+            {portfolioView === 'sketchbooks' ? (
+              <AdminSketchbooksPanel />
+            ) : (
+              <AdminContentManager section="artworks" hideIntro />
+            )}
+          </div>
         )}
         {activeTab === 'orders' && (
           <div className="space-y-6">
@@ -1317,8 +1367,8 @@ export default function AdminDashboard({ initialTab = null }: AdminDashboardProp
                     }}
                     className="flex min-h-12 w-full items-center gap-2 rounded-lg border border-gray-200 px-3 text-left text-sm font-medium text-gray-800"
                   >
-                    <HelpCircle size={17} aria-hidden="true" />
-                    Report problem
+                    <Flag size={16} aria-hidden="true" />
+                    Report a problem
                   </button>
                   <button
                     type="button"

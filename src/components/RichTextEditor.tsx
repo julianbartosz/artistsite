@@ -92,6 +92,7 @@ export function RichTextEditorInner({ value, onChange, mergeFields }: RichTextEd
         <button type="button" aria-pressed={editor.isActive('bold')} className={buttonClass(editor.isActive('bold'))} onClick={() => editor.chain().focus().toggleBold().run()}>Bold</button>
         <button type="button" aria-pressed={editor.isActive('italic')} className={buttonClass(editor.isActive('italic'))} onClick={() => editor.chain().focus().toggleItalic().run()}>Italic</button>
         <button type="button" aria-pressed={editor.isActive('heading', { level: 2 })} className={buttonClass(editor.isActive('heading', { level: 2 }))} onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}>Heading</button>
+        <button type="button" aria-pressed={editor.isActive('heading', { level: 3 })} className={buttonClass(editor.isActive('heading', { level: 3 }))} onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}>Subheading</button>
         <span className="inline-flex overflow-hidden rounded border border-gray-300 bg-white" role="group" aria-label="Text alignment">
           <button
             type="button"
@@ -125,6 +126,7 @@ export function RichTextEditorInner({ value, onChange, mergeFields }: RichTextEd
           </button>
         </span>
         <button type="button" aria-pressed={editor.isActive('bulletList')} className={buttonClass(editor.isActive('bulletList'))} onClick={() => editor.chain().focus().toggleBulletList().run()}>Bullets</button>
+        <button type="button" aria-pressed={editor.isActive('blockquote')} className={buttonClass(editor.isActive('blockquote'))} onClick={() => editor.chain().focus().toggleBlockquote().run()}>Quote</button>
         <button type="button" aria-pressed={editor.isActive('link')} className={buttonClass(editor.isActive('link'))} onClick={setLink}>Link</button>
         <button type="button" className={buttonClass()} onClick={addImage}>Image</button>
         <button type="button" disabled={!editor.can().undo()} className={`${buttonClass()} disabled:opacity-40`} onClick={() => editor.chain().focus().undo().run()}>Undo</button>

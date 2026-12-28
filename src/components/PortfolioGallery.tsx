@@ -74,6 +74,8 @@ function PortfolioArtworkCard({
         priority={priority}
         hoverSwap
         naturalAspect={isNaturalAspect}
+        photoShape={layout.imageShape}
+        photoFrame={layout.photoFrame}
         className={`brand-card-media relative overflow-hidden bg-surface-sunken ${thumbAspectClass(layout)}`}
         imageClassName={`${imageFitClass(layout)} motion-media motion-reduce:transform-none`}
         sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
@@ -119,6 +121,8 @@ const DEFAULT_LAYOUT: PortfolioLayout = {
   masonry: false,
   imageFit: 'cover',
   thumbAspect: 'square',
+  imageShape: 'inherit',
+  photoFrame: 'inherit',
   showFeaturedBadge: true,
   showSoldBadge: false,
   showMeta: true,

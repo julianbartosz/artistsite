@@ -58,8 +58,23 @@ export default function GalleryField(props: GalleryFieldProps) {
   const [dragging, setDragging] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [libraryOpen, setLibraryOpen] = useState(false);
+  const [selectedUrls, setSelectedUrls] = useState<string[]>([]);
   const { inputRef, openFilePicker } = useFileUploadInput();
   const uploading = uploadProgress !== null;
+
+  const activeSelectedUrls = selectedUrls.filter((url) => items.some((item) => item.url === url));
+  const allSelected = items.length > 0 && activeSelectedUrls.length === items.length;
+
+  function toggleTileSelection(url: string) {
+    setSelectedUrls((prev) => (prev.includes(url) ? prev.filter((u) => u !== url) : [...prev, url]));
+  }
+
+  function removeSelected() {
+    if (activeSelectedUrls.length === 0) return;
+    const toRemove = new Set(activeSelectedUrls);
+    emit(items.filter((item) => !toRemove.has(item.url)));
+    setSelectedUrls([]);
+  }
 
   // Uploads finish long after they start; always apply them to the newest value and handler
   // so edits made in the meantime (here or elsewhere in the form) are never overwritten.
@@ -147,21 +162,56 @@ export default function GalleryField(props: GalleryFieldProps) {
 
   return (
     <div className="text-sm font-medium text-gray-700" role="group" aria-label={label}>
-      <span className="block">{label}</span>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="block">{label}</span>
+        {items.length > 1 && (
+          <div className="flex items-center gap-2 text-xs font-normal">
+            <button
+              type="button"
+              onClick={() => setSelectedUrls(allSelected ? [] : items.map((item) => item.url))}
+              className="text-gray-600 underline-offset-2 hover:text-gray-900 hover:underline"
+            >
+              {allSelected ? 'Clear selection' : 'Select all'}
+            </button>
+            {activeSelectedUrls.length > 0 && (
+              <button
+                type="button"
+                onClick={removeSelected}
+                className="rounded border border-red-200 bg-red-50 px-2 py-0.5 font-medium text-red-700 hover:bg-red-100"
+              >
+                Remove selected ({activeSelectedUrls.length})
+              </button>
+            )}
+          </div>
+        )}
+      </div>
       {help && <p className="mt-1 text-xs font-normal text-gray-500">{help}</p>}
 
       {items.length > 0 && (
         <ul className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-5">
-          {items.map((item, index) => (
-            <li key={`${item.url}-${index}`} className="relative overflow-hidden rounded border border-gray-200 bg-white">
+          {items.map((item, index) => {
+            const tileSelected = activeSelectedUrls.includes(item.url);
+            return (
+            <li key={`${item.url}-${index}`} className={`relative overflow-hidden rounded border bg-white ${tileSelected ? 'border-gray-900 ring-1 ring-gray-900' : 'border-gray-200'}`}>
               <MediaThumb
                 src={item.url}
                 kind={item.type === 'video' ? 'video' : 'image'}
                 sizes="(max-width: 640px) 33vw, 160px"
                 className="aspect-square w-full"
               />
+              {items.length > 1 && (
+                <label className="absolute left-1 top-1 z-10 inline-flex cursor-pointer items-center rounded bg-white/90 p-0.5 shadow-sm">
+                  <input
+                    type="checkbox"
+                    checked={tileSelected}
+                    onChange={() => toggleTileSelection(item.url)}
+                    aria-label={`Select photo ${index + 1}`}
+                    className="h-3.5 w-3.5 rounded border-gray-400"
+                  />
+                </label>
+              )}
               {index === 0 && firstItemLabel && (
-                <span className="absolute left-1 top-1 rounded bg-gray-900/85 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white">
+                <span className={`absolute ${items.length > 1 ? 'left-7' : 'left-1'} top-1 rounded bg-gray-900/85 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-white`}>
                   {firstItemLabel}
                 </span>
               )}
@@ -186,7 +236,8 @@ export default function GalleryField(props: GalleryFieldProps) {
                 </button>
               </div>
             </li>
-          ))}
+            );
+          })}
         </ul>
       )}
 
